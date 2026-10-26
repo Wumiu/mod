@@ -1,0 +1,22 @@
+# 游戏本体与数据：不可再分发（见 readme.txt），且 Blood root.dat 292MB 超出 GitHub 单文件上限
+/Blood root.dat
+/Blood root.exe
+/Modules/
+/data/
+/ss/
+/readme.txt
+/更新履歴.txt
+/特殊なコマンドなど.txt
+/データの引継ぎ方法.txt
+/※xinputコントローラーを使用する場合.txt
+/※マップのボタンと十字キー左スティックの設定.txt
+/_shot1.png
+
+# 逆向过程中的中间产物：截图、日志、转储
+/_dev/
+*.png
+*.jpg
+*.jsonl
+*.log
+__pycache__/
+*.pyc
