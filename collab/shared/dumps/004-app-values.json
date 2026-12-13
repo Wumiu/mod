@@ -1,0 +1,338 @@
+{
+ "schema": "bloodroot.app_values_evidence.v1",
+ "pid": 26244,
+ "exe_sha256": "80743925f19886cc8826a87285b80c218acc9c8e61f60dfcac05246dbf5ac2fa",
+ "exe_base": 10616832,
+ "holder": {
+  "addr": 456741868,
+  "points_to": 676483472,
+  "still_points_to_root": true,
+  "window": {
+   "addr": 456741836,
+   "addr_hex": "0x1B3953CC",
+   "size": 64,
+   "hex": "6d2f1a8a2a1119ad04e90e4c46180f120a496945100502a60104594d2c1819069051522802070c020641190c36666f9faefb9920fef92f27f8372bfefa2f27f8"
+  }
+ },
+ "root": {
+  "addr": 676483472,
+  "records": [
+   {
+    "index": 0,
+    "record_addr": 676483472,
+    "tag": 0,
+    "pad": 0,
+    "payload_hex": "0000000000000000",
+    "value": 0,
+    "kind": "integer"
+   },
+   {
+    "index": 1,
+    "record_addr": 676483488,
+    "tag": 0,
+    "pad": 0,
+    "payload_hex": "0000000000000000",
+    "value": 0,
+    "kind": "integer"
+   },
+   {
+    "index": 2,
+    "record_addr": 676483504,
+    "tag": 0,
+    "pad": 0,
+    "payload_hex": "0000000000000000",
+    "value": 0,
+    "kind": "integer"
+   },
+   {
+    "index": 3,
+    "record_addr": 676483520,
+    "tag": 0,
+    "pad": 0,
+    "payload_hex": "0000000000000000",
+    "value": 0,
+    "kind": "integer"
+   },
+   {
+    "index": 4,
+    "record_addr": 676483536,
+    "tag": 0,
+    "pad": 0,
+    "payload_hex": "0000000000000000",
+    "value": 0,
+    "kind": "integer"
+   },
+   {
+    "index": 5,
+    "record_addr": 676483552,
+    "tag": 0,
+    "pad": 0,
+    "payload_hex": "0000000000000000",
+    "value": 0,
+    "kind": "integer"
+   },
+   {
+    "index": 6,
+    "record_addr": 676483568,
+    "tag": 0,
+    "pad": 0,
+    "payload_hex": "0000000000000000",
+    "value": 0,
+    "kind": "integer"
+   },
+   {
+    "index": 7,
+    "record_addr": 676483584,
+    "tag": 0,
+    "pad": 0,
+    "payload_hex": "0000000000000000",
+    "value": 0,
+    "kind": "integer"
+   },
+   {
+    "index": 8,
+    "record_addr": 676483600,
+    "tag": 0,
+    "pad": 0,
+    "payload_hex": "0000000000000000",
+    "value": 0,
+    "kind": "integer"
+   },
+   {
+    "index": 9,
+    "record_addr": 676483616,
+    "tag": 0,
+    "pad": 0,
+    "payload_hex": "0000000000000000",
+    "value": 0,
+    "kind": "integer"
+   },
+   {
+    "index": 10,
+    "record_addr": 676483632,
+    "tag": 0,
+    "pad": 0,
+    "payload_hex": "0000000000000000",
+    "value": 0,
+    "kind": "integer"
+   },
+   {
+    "index": 11,
+    "record_addr": 676483648,
+    "tag": 0,
+    "pad": 0,
+    "payload_hex": "0000000000000000",
+    "value": 0,
+    "kind": "integer"
+   },
+   {
+    "index": 12,
+    "record_addr": 676483664,
+    "tag": 0,
+    "pad": 0,
+    "payload_hex": "0000000000000000",
+    "value": 0,
+    "kind": "integer"
+   },
+   {
+    "index": 13,
+    "record_addr": 676483680,
+    "tag": 0,
+    "pad": 0,
+    "payload_hex": "0000000000000000",
+    "value": 0,
+    "kind": "integer"
+   },
+   {
+    "index": 14,
+    "record_addr": 676483696,
+    "tag": 0,
+    "pad": 0,
+    "payload_hex": "0000000000000000",
+    "value": 0,
+    "kind": "integer"
+   },
+   {
+    "index": 15,
+    "record_addr": 676483712,
+    "tag": 0,
+    "pad": 0,
+    "payload_hex": "0000000000000000",
+    "value": 0,
+    "kind": "integer"
+   },
+   {
+    "index": 16,
+    "record_addr": 676483728,
+    "tag": 0,
+    "pad": 0,
+    "payload_hex": "0000000000000000",
+    "value": 0,
+    "kind": "integer"
+   },
+   {
+    "index": 17,
+    "record_addr": 676483744,
+    "tag": 0,
+    "pad": 0,
+    "payload_hex": "0000000000000000",
+    "value": 0,
+    "kind": "integer"
+   },
+   {
+    "index": 18,
+    "record_addr": 676483760,
+    "tag": 0,
+    "pad": 0,
+    "payload_hex": "0000000000000000",
+    "value": 0,
+    "kind": "integer"
+   },
+   {
+    "index": 19,
+    "record_addr": 676483776,
+    "tag": 0,
+    "pad": 0,
+    "payload_hex": "0000000000000000",
+    "value": 0,
+    "kind": "integer"
+   },
+   {
+    "index": 20,
+    "record_addr": 676483792,
+    "tag": 0,
+    "pad": 0,
+    "payload_hex": "0000000000000000",
+    "value": 0,
+    "kind": "integer"
+   },
+   {
+    "index": 21,
+    "record_addr": 676483808,
+    "tag": 0,
+    "pad": 0,
+    "payload_hex": "0000000000000000",
+    "value": 0,
+    "kind": "integer"
+   },
+   {
+    "index": 22,
+    "record_addr": 676483824,
+    "tag": 0,
+    "pad": 0,
+    "payload_hex": "0000000000000000",
+    "value": 0,
+    "kind": "integer"
+   },
+   {
+    "index": 23,
+    "record_addr": 676483840,
+    "tag": 0,
+    "pad": 0,
+    "payload_hex": "0000000000000000",
+    "value": 0,
+    "kind": "integer"
+   },
+   {
+    "index": 24,
+    "record_addr": 676483856,
+    "tag": 0,
+    "pad": 0,
+    "payload_hex": "0000000000000000",
+    "value": 0,
+    "kind": "integer"
+   },
+   {
+    "index": 25,
+    "record_addr": 676483872,
+    "tag": 0,
+    "pad": 0,
+    "payload_hex": "0000000000000000",
+    "value": 0,
+    "kind": "integer"
+   },
+   {
+    "index": 26,
+    "record_addr": 676483888,
+    "tag": 0,
+    "pad": 0,
+    "payload_hex": "0000000000000000",
+    "value": 0,
+    "kind": "integer"
+   },
+   {
+    "index": 27,
+    "record_addr": 676483904,
+    "tag": 0,
+    "pad": 0,
+    "payload_hex": "0000000000000000",
+    "value": 0,
+    "kind": "integer"
+   },
+   {
+    "index": 28,
+    "record_addr": 676483920,
+    "tag": 0,
+    "pad": 0,
+    "payload_hex": "0000000000000000",
+    "value": 0,
+    "kind": "integer"
+   },
+   {
+    "index": 29,
+    "record_addr": 676483936,
+    "tag": 0,
+    "pad": 0,
+    "payload_hex": "0000000000000000",
+    "value": 0,
+    "kind": "integer"
+   },
+   {
+    "index": 30,
+    "record_addr": 676483952,
+    "tag": 0,
+    "pad": 0,
+    "payload_hex": "0000000000000000",
+    "value": 0,
+    "kind": "integer"
+   },
+   {
+    "index": 31,
+    "record_addr": 676483968,
+    "tag": 0,
+    "pad": 0,
+    "payload_hex": "0000000000000000",
+    "value": 0,
+    "kind": "integer"
+   }
+  ],
+  "target_offset": 152,
+  "target_is_cvalue7_payload": true,
+  "target_value_now": 0.0
+ },
+ "runheaders": [
+  {
+   "runhdr": 328532104,
+   "objects": 1952
+  }
+ ],
+ "rhApp_candidate": {
+  "runhdr": 328532104,
+  "field_offset": 24,
+  "value": 83086504,
+  "holder_minus_app": 373655364,
+  "inside_app_window": false,
+  "window": {
+   "addr": 83086472,
+   "addr_hex": "0x04F3CC88",
+   "size": 64,
+   "hex": "0000000000000000000000000000000000000000000000005fa4f910ff0b030850414d550203000003000000270100007000000090a549200400c0d080026001"
+  }
+ },
+ "limitations": [
+  "Mutable reads are not atomic.",
+  "32 records is a probe length, not a proven array length.",
+  "Only tag 0/1/2 are decoded; unknown tags keep raw hex.",
+  "No writes, no input injection, no whole-process blind scan."
+ ]
+}

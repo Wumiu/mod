@@ -1,0 +1,5 @@
+-r requirements-friend.txt
+# Used by the isolated event and character checks.
+capstone>=5.0.1,<6
+# Optional desktop screenshot helper. Not needed by the co-op launcher.
+Pillow>=10

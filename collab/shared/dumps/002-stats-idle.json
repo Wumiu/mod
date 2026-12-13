@@ -1,0 +1,1099 @@
+{
+  "schema": "bloodroot.stat_evidence.v1",
+  "evidence_kind": "process_observation",
+  "created_at": "2026-10-26T13:17:05.747922+00:00",
+  "process": {
+    "pid": 26244,
+    "process_started_100ns": 134374941741090597,
+    "target_bits": 32,
+    "reader_bits": 64,
+    "modules": [
+      {
+        "name": "Blood root.exe",
+        "base": 10616832,
+        "size": 978944
+      },
+      {
+        "name": "ntdll.dll",
+        "base": 140736865304576,
+        "size": 2191360
+      },
+      {
+        "name": "wow64.dll",
+        "base": 140736839548928,
+        "size": 356352
+      },
+      {
+        "name": "wow64base.dll",
+        "base": 140736859275264,
+        "size": 36864
+      },
+      {
+        "name": "wow64win.dll",
+        "base": 140736849707008,
+        "size": 569344
+      },
+      {
+        "name": "wow64con.dll",
+        "base": 140736839942144,
+        "size": 94208
+      },
+      {
+        "name": "wow64cpu.dll",
+        "base": 2006122496,
+        "size": 40960
+      },
+      {
+        "name": "Blood root.exe",
+        "base": 10616832,
+        "size": 978944
+      },
+      {
+        "name": "ntdll.dll",
+        "base": 2006188032,
+        "size": 1777664
+      },
+      {
+        "name": "KERNEL32.DLL",
+        "base": 2002386944,
+        "size": 983040
+      },
+      {
+        "name": "KERNELBASE.dll",
+        "base": 1970667520,
+        "size": 2711552
+      },
+      {
+        "name": "USER32.dll",
+        "base": 1997012992,
+        "size": 1753088
+      },
+      {
+        "name": "win32u.dll",
+        "base": 1977352192,
+        "size": 106496
+      },
+      {
+        "name": "GDI32.dll",
+        "base": 1980039168,
+        "size": 139264
+      },
+      {
+        "name": "gdi32full.dll",
+        "base": 1985282048,
+        "size": 962560
+      },
+      {
+        "name": "msvcp_win.dll",
+        "base": 1973420032,
+        "size": 495616
+      },
+      {
+        "name": "COMCTL32.dll",
+        "base": 1922433024,
+        "size": 2289664
+      },
+      {
+        "name": "WINMM.dll",
+        "base": 1950744576,
+        "size": 200704
+      },
+      {
+        "name": "ucrtbase.dll",
+        "base": 1976172544,
+        "size": 1122304
+      },
+      {
+        "name": "msvcrt.dll",
+        "base": 1973944320,
+        "size": 802816
+      },
+      {
+        "name": "COMDLG32.dll",
+        "base": 1998782464,
+        "size": 774144
+      },
+      {
+        "name": "combase.dll",
+        "base": 1967259648,
+        "size": 2637824
+      },
+      {
+        "name": "RPCRT4.dll",
+        "base": 1996226560,
+        "size": 757760
+      },
+      {
+        "name": "shcore.dll",
+        "base": 1977483264,
+        "size": 864256
+      },
+      {
+        "name": "SHLWAPI.dll",
+        "base": 1975386112,
+        "size": 339968
+      },
+      {
+        "name": "SHELL32.dll",
+        "base": 1988165632,
+        "size": 7159808
+      },
+      {
+        "name": "wintypes.dll",
+        "base": 1979187200,
+        "size": 815104
+      },
+      {
+        "name": "IMM32.DLL",
+        "base": 1969946624,
+        "size": 151552
+      },
+      {
+        "name": "uxtheme.dll",
+        "base": 1945370624,
+        "size": 544768
+      },
+      {
+        "name": "mmfs2.dll",
+        "base": 1833238528,
+        "size": 524288,
+        "sha256": "3dd327fb51ca6b20ddae869d959d9122237c71759f8edaa1b814ac98860e9ee7"
+      },
+      {
+        "name": "DSOUND.dll",
+        "base": 1831731200,
+        "size": 466944
+      },
+      {
+        "name": "DDRAW.dll",
+        "base": 1832255488,
+        "size": 962560
+      },
+      {
+        "name": "advapi32.dll",
+        "base": 1970143232,
+        "size": 516096
+      },
+      {
+        "name": "sechost.dll",
+        "base": 1974796288,
+        "size": 540672
+      },
+      {
+        "name": "bcrypt.dll",
+        "base": 1980235776,
+        "size": 106496
+      },
+      {
+        "name": "ResampleDmo.DLL",
+        "base": 1831075840,
+        "size": 626688
+      },
+      {
+        "name": "OLEAUT32.dll",
+        "base": 2005073920,
+        "size": 638976
+      },
+      {
+        "name": "dxgi.dll",
+        "base": 1946812416,
+        "size": 827392
+      },
+      {
+        "name": "DCIMAN32.dll",
+        "base": 1935081472,
+        "size": 28672
+      },
+      {
+        "name": "powrprof.dll",
+        "base": 1963655168,
+        "size": 282624
+      },
+      {
+        "name": "msdmo.dll",
+        "base": 1935015936,
+        "size": 36864
+      },
+      {
+        "name": "winmmbase.dll",
+        "base": 1830944768,
+        "size": 126976
+      },
+      {
+        "name": "dxcore.dll",
+        "base": 1945174016,
+        "size": 184320
+      },
+      {
+        "name": "UMPDC.dll",
+        "base": 1963393024,
+        "size": 57344
+      },
+      {
+        "name": "Platform.mfx",
+        "base": 268435456,
+        "size": 36864
+      },
+      {
+        "name": "AdvDir.mfx",
+        "base": 49020928,
+        "size": 28672
+      },
+      {
+        "name": "Joystick2.mfx",
+        "base": 49086464,
+        "size": 192512
+      },
+      {
+        "name": "ole32.dll",
+        "base": 1986265088,
+        "size": 1380352
+      },
+      {
+        "name": "DINPUT8.dll",
+        "base": 1830682624,
+        "size": 229376
+      },
+      {
+        "name": "inputhost.dll",
+        "base": 1829240832,
+        "size": 1392640
+      },
+      {
+        "name": "CoreMessaging.dll",
+        "base": 1847001088,
+        "size": 839680
+      },
+      {
+        "name": "kcini.mfx",
+        "base": 1829044224,
+        "size": 135168
+      },
+      {
+        "name": "kcwctrl.mfx",
+        "base": 1828913152,
+        "size": 98304
+      },
+      {
+        "name": "SubstringReplaceUnicode.mfx",
+        "base": 49938432,
+        "size": 143360
+      },
+      {
+        "name": "AudioDevProps2.dll",
+        "base": 1924726784,
+        "size": 1028096
+      },
+      {
+        "name": "WS2_32.dll",
+        "base": 1975779328,
+        "size": 389120
+      },
+      {
+        "name": "fontembed.mfx",
+        "base": 50331648,
+        "size": 28672
+      },
+      {
+        "name": "MSVCR90.dll",
+        "base": 1828192256,
+        "size": 667648
+      },
+      {
+        "name": "bcryptPrimitives.dll",
+        "base": 1987706880,
+        "size": 405504
+      },
+      {
+        "name": "XBOXGamepad.mfx",
+        "base": 1828061184,
+        "size": 98304
+      },
+      {
+        "name": "CRYPTBASE.DLL",
+        "base": 1944125440,
+        "size": 45056
+      },
+      {
+        "name": "Key.mfx",
+        "base": 53149696,
+        "size": 86016
+      },
+      {
+        "name": "ForEach.mfx",
+        "base": 53411840,
+        "size": 94208
+      },
+      {
+        "name": "Box2DBase.mfx",
+        "base": 66912256,
+        "size": 294912
+      },
+      {
+        "name": "Keyboard.mfx",
+        "base": 67371008,
+        "size": 28672
+      },
+      {
+        "name": "AESFusion.mfx",
+        "base": 67436544,
+        "size": 45056
+      },
+      {
+        "name": "Layer.mfx",
+        "base": 1827864576,
+        "size": 147456
+      },
+      {
+        "name": "kcshape.mfx",
+        "base": 322961408,
+        "size": 32768
+      },
+      {
+        "name": "Drag.mfx",
+        "base": 68026368,
+        "size": 106496
+      },
+      {
+        "name": "INI++15.mfx",
+        "base": 1827340288,
+        "size": 471040
+      },
+      {
+        "name": "Box2DMagnet.mfx",
+        "base": 68812800,
+        "size": 114688
+      },
+      {
+        "name": "cypher.mfx",
+        "base": 69009408,
+        "size": 122880
+      },
+      {
+        "name": "Capture.mfx",
+        "base": 321912832,
+        "size": 32768
+      },
+      {
+        "name": "imageconv.mfx",
+        "base": 69337088,
+        "size": 311296
+      },
+      {
+        "name": "kcfile.mfx",
+        "base": 1827143680,
+        "size": 135168
+      },
+      {
+        "name": "VERSION.dll",
+        "base": 1943994368,
+        "size": 32768
+      },
+      {
+        "name": "kclist.mfx",
+        "base": 285212672,
+        "size": 32768
+      },
+      {
+        "name": "AnimInfo.mfx",
+        "base": 69664768,
+        "size": 90112
+      },
+      {
+        "name": "Select.mfx",
+        "base": 69795840,
+        "size": 81920
+      },
+      {
+        "name": "Box2DParticules.mfx",
+        "base": 70582272,
+        "size": 135168
+      },
+      {
+        "name": "KcArray.mfx",
+        "base": 272629760,
+        "size": 32768
+      },
+      {
+        "name": "datagrid.mfx",
+        "base": 1826684928,
+        "size": 442368
+      },
+      {
+        "name": "WINSPOOL.DRV",
+        "base": 1826160640,
+        "size": 520192
+      },
+      {
+        "name": "OLEACC.dll",
+        "base": 1917517824,
+        "size": 393216
+      },
+      {
+        "name": "parser.mfx",
+        "base": 70975488,
+        "size": 45056
+      },
+      {
+        "name": "KcSyso.mfx",
+        "base": 326107136,
+        "size": 24576
+      },
+      {
+        "name": "Box2DStatic.mvx",
+        "base": 71041024,
+        "size": 135168
+      },
+      {
+        "name": "Box2DBouncingBall.mvx",
+        "base": 71892992,
+        "size": 143360
+      },
+      {
+        "name": "Box2DAxial.mvx",
+        "base": 72155136,
+        "size": 143360
+      },
+      {
+        "name": "mmf2d3d11.dll",
+        "base": 1825570816,
+        "size": 573440
+      },
+      {
+        "name": "d3d11.dll",
+        "base": 1951203328,
+        "size": 2326528
+      },
+      {
+        "name": "directxdatabasehelper.dll",
+        "base": 1944911872,
+        "size": 249856
+      },
+      {
+        "name": "kernel.appcore.dll",
+        "base": 1964900352,
+        "size": 77824
+      },
+      {
+        "name": "msasn1.dll",
+        "base": 1944190976,
+        "size": 57344
+      },
+      {
+        "name": "cryptnet.dll",
+        "base": 1943797760,
+        "size": 159744
+      },
+      {
+        "name": "CRYPT32.dll",
+        "base": 2003369984,
+        "size": 1064960
+      },
+      {
+        "name": "wldp.dll",
+        "base": 1943470080,
+        "size": 303104
+      },
+      {
+        "name": "drvstore.dll",
+        "base": 1941700608,
+        "size": 1085440
+      },
+      {
+        "name": "devobj.dll",
+        "base": 1941504000,
+        "size": 147456
+      },
+      {
+        "name": "cfgmgr32.dll",
+        "base": 1941241856,
+        "size": 249856
+      },
+      {
+        "name": "wintrust.dll",
+        "base": 1995374592,
+        "size": 417792
+      },
+      {
+        "name": "imagehlp.dll",
+        "base": 1978400768,
+        "size": 110592
+      },
+      {
+        "name": "CRYPTSP.dll",
+        "base": 1941110784,
+        "size": 86016
+      },
+      {
+        "name": "rsaenh.dll",
+        "base": 1940848640,
+        "size": 204800
+      },
+      {
+        "name": "windows.storage.dll",
+        "base": 1953562624,
+        "size": 7401472
+      },
+      {
+        "name": "nvspcap.dll",
+        "base": 1822031872,
+        "size": 1282048
+      },
+      {
+        "name": "profapi.dll",
+        "base": 1963196416,
+        "size": 135168
+      },
+      {
+        "name": "ntmarta.dll",
+        "base": 1821835264,
+        "size": 167936
+      },
+      {
+        "name": "nvppe.dll",
+        "base": 1820524544,
+        "size": 1310720
+      },
+      {
+        "name": "nvldumd.dll",
+        "base": 1824915456,
+        "size": 638976
+      },
+      {
+        "name": "nvgpucomp32.dll",
+        "base": 1767702528,
+        "size": 52789248
+      },
+      {
+        "name": "NvMemMapStorage.dll",
+        "base": 1824194560,
+        "size": 704512
+      },
+      {
+        "name": "nvwgf2um.dll",
+        "base": 1703739392,
+        "size": 63918080
+      },
+      {
+        "name": "mmf2d3d9.dll",
+        "base": 1702559744,
+        "size": 1171456,
+        "sha256": "3cde7a9181ab63a42cd3535d279d0ab1397b7b78fa3ddddef832757ab2024101"
+      },
+      {
+        "name": "d3d9.dll",
+        "base": 1853030400,
+        "size": 1511424
+      },
+      {
+        "name": "dwmapi.dll",
+        "base": 1951006720,
+        "size": 155648
+      },
+      {
+        "name": "nvd3dum.dll",
+        "base": 1632829440,
+        "size": 69705728
+      },
+      {
+        "name": "aviflt.ift",
+        "base": 72941568,
+        "size": 24576
+      },
+      {
+        "name": "AVIFIL32.dll",
+        "base": 1824063488,
+        "size": 114688
+      },
+      {
+        "name": "MSVFW32.dll",
+        "base": 1823866880,
+        "size": 147456
+      },
+      {
+        "name": "MSACM32.dll",
+        "base": 1823735808,
+        "size": 102400
+      },
+      {
+        "name": "bmpflt.ift",
+        "base": 73072640,
+        "size": 24576
+      },
+      {
+        "name": "fliflt.ift",
+        "base": 73138176,
+        "size": 28672
+      },
+      {
+        "name": "gifflt.ift",
+        "base": 73203712,
+        "size": 28672
+      },
+      {
+        "name": "jpgflt.ift",
+        "base": 73269248,
+        "size": 98304
+      },
+      {
+        "name": "pcxflt.ift",
+        "base": 73400320,
+        "size": 24576
+      },
+      {
+        "name": "pngflt.ift",
+        "base": 1823408128,
+        "size": 315392
+      },
+      {
+        "name": "tgaflt.ift",
+        "base": 73531392,
+        "size": 24576
+      },
+      {
+        "name": "mp3flt.sft",
+        "base": 73596928,
+        "size": 24576
+      },
+      {
+        "name": "oggflt.sft",
+        "base": 73662464,
+        "size": 147456
+      },
+      {
+        "name": "waveflt.sft",
+        "base": 73859072,
+        "size": 24576
+      },
+      {
+        "name": "clbcatq.dll",
+        "base": 2004484096,
+        "size": 532480
+      },
+      {
+        "name": "MMDevApi.dll",
+        "base": 1944387584,
+        "size": 507904
+      },
+      {
+        "name": "AudioSes.dll",
+        "base": 1631191040,
+        "size": 1626112
+      },
+      {
+        "name": "ProductInfo.dll",
+        "base": 1925775360,
+        "size": 348160
+      },
+      {
+        "name": "ASM.Plugin.AudioDevProps2.dll",
+        "base": 1630928896,
+        "size": 229376
+      },
+      {
+        "name": "resourcepolicyclient.dll",
+        "base": 1823342592,
+        "size": 65536
+      },
+      {
+        "name": "dataexchange.dll",
+        "base": 1852702720,
+        "size": 311296
+      },
+      {
+        "name": "twinapi.appcore.dll",
+        "base": 1850605568,
+        "size": 2084864
+      },
+      {
+        "name": "HID.DLL",
+        "base": 1630863360,
+        "size": 45056
+      },
+      {
+        "name": "SETUPAPI.DLL",
+        "base": 1980825600,
+        "size": 4444160
+      },
+      {
+        "name": "xinput1_3.dll",
+        "base": 1630666752,
+        "size": 155648
+      },
+      {
+        "name": "xinput1_4.dll",
+        "base": 1630601216,
+        "size": 53248
+      },
+      {
+        "name": "DINPUT.DLL",
+        "base": 1630404608,
+        "size": 159744
+      },
+      {
+        "name": "MSCTF.dll",
+        "base": 2001207296,
+        "size": 1085440
+      },
+      {
+        "name": "l3codeca.acm",
+        "base": 1630273536,
+        "size": 90112
+      },
+      {
+        "name": "Windows.UI.dll",
+        "base": 1629093888,
+        "size": 1118208
+      },
+      {
+        "name": "avrt.dll",
+        "base": 1629028352,
+        "size": 36864
+      },
+      {
+        "name": "cctrans.dll",
+        "base": 1628831744,
+        "size": 151552
+      }
+    ],
+    "image_sha256": "80743925f19886cc8826a87285b80c218acc9c8e61f60dfcac05246dbf5ac2fa"
+  },
+  "layout_verified_in_game": false,
+  "query": {
+    "anchors": [
+      311.0,
+      100.0,
+      50.0,
+      35.0,
+      70.0,
+      80.0
+    ],
+    "stride": 16,
+    "alignment": 4,
+    "tolerance": 1e-06
+  },
+  "scan": {
+    "bytes_read": 438756448,
+    "block_read_failures": 0,
+    "unreadable_pages": 0
+  },
+  "candidate_limit_reached": false,
+  "candidates": [
+    {
+      "payload_address": 396153992,
+      "window": {
+        "base": 396153960,
+        "size": 320,
+        "hex": "010000000000000000000000000000000000000000000000020000000000000000000000007073400200000000000000000000000000594002000000000000000000000000004940020000000000000000000000008041400200000000000000000000000080514002000000000000000000000000005440020000000000000000000000008070400200000000000000000000000000594002000000000000000000000000005940020000000000000000000000008051400200000000000000000000000080514002000000000000000000000000805140020000002020202000000000008051400200000020202020000000000000594000000000760d350000000000904e9d0900000000474f474f00000000474f474f00000000474f474f00000000474f474f00000000474f474f00000000474f474f00000000474f474f"
+      },
+      "analysis": {
+        "status": "observed",
+        "values": [
+          311.0,
+          100.0,
+          50.0,
+          35.0,
+          70.0,
+          80.0
+        ],
+        "anchors_match": true,
+        "sdk_prefix": {
+          "type_tags": [
+            2,
+            2,
+            2,
+            2,
+            2,
+            2
+          ],
+          "padding_words": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "all_double_tags": true
+        },
+        "payload_first_suffix": {
+          "type_tags": [
+            2,
+            2,
+            2,
+            2,
+            2,
+            2
+          ],
+          "padding_words": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "all_double_tags": true
+        },
+        "interpretation": "Repeated 16-byte records can support both shifted views; tags alone do not prove array origin, ownership, or current HP."
+      },
+      "owners": [
+        {
+          "identity": [
+            429634840,
+            678,
+            679,
+            1633,
+            402688712
+          ],
+          "size": 752,
+          "header_hex": "a6020080f0020000c88a001818b59b19dd176106138300800200a702feb62c05f8e9d8100000000000000000000000000000000000000000000000000000000000000000c0f90905000000006ffcffff000000006f1000000f0000000f00000020000000200000000000000000000000000000000000000034e30400040001004202000006000000",
+          "value_offset": 578,
+          "slot_address": 429635418,
+          "slot_hex": "c0d39c17",
+          "values_pointer": 396153792,
+          "sdk_prefix_index": 12,
+          "pointer_inside_oc_candidate": false,
+          "initial_values": {
+            "status": "observed",
+            "source": "OC.initial_values",
+            "values": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "owner_candidate_count": 1,
+      "references": [
+        {
+          "address": 528283592,
+          "target": 396153968,
+          "word_hex": "70d49c17",
+          "preceding_records_candidate": 1,
+          "interpretation": "sdk_prefix"
+        }
+      ]
+    }
+  ],
+  "object_headers_examined": 340906,
+  "runheaders": [
+    {
+      "runhdr": 402688712,
+      "objects": 1961,
+      "unique_slots": 1961,
+      "frame": {
+        "runhdr": 402688712,
+        "frame_pointer_candidate": 328975040,
+        "width": 19200,
+        "height": 5120,
+        "camera_x_candidate": 1341,
+        "camera_y_candidate": 928,
+        "loop_count_candidate": 2596,
+        "timer_candidate": 46198
+      },
+      "functions": [
+        {
+          "role_candidate": "move_candidate",
+          "field_offset": 996,
+          "word_hex": "e0a7a600",
+          "address": 10921952,
+          "module_location": {
+            "module": "Blood root.exe",
+            "rva": 305120
+          }
+        },
+        {
+          "role_candidate": "position_candidate",
+          "field_offset": 1008,
+          "word_hex": "40a4a600",
+          "address": 10921024,
+          "module_location": {
+            "module": "Blood root.exe",
+            "rva": 304192
+          }
+        },
+        {
+          "role_candidate": "collision_candidate",
+          "field_offset": 1004,
+          "word_hex": "3054a500",
+          "address": 10834992,
+          "module_location": {
+            "module": "Blood root.exe",
+            "rva": 218160
+          }
+        }
+      ]
+    },
+    {
+      "runhdr": 235974024,
+      "objects": 35,
+      "unique_slots": 35,
+      "frame": {
+        "runhdr": 235974024,
+        "frame_pointer_candidate": 161361000,
+        "width": 640,
+        "height": 352,
+        "camera_x_candidate": 0,
+        "camera_y_candidate": 0,
+        "loop_count_candidate": 2741,
+        "timer_candidate": 47109
+      },
+      "functions": [
+        {
+          "role_candidate": "move_candidate",
+          "field_offset": 996,
+          "word_hex": "e0a7a600",
+          "address": 10921952,
+          "module_location": {
+            "module": "Blood root.exe",
+            "rva": 305120
+          }
+        },
+        {
+          "role_candidate": "position_candidate",
+          "field_offset": 1008,
+          "word_hex": "40a4a600",
+          "address": 10921024,
+          "module_location": {
+            "module": "Blood root.exe",
+            "rva": 304192
+          }
+        },
+        {
+          "role_candidate": "collision_candidate",
+          "field_offset": 1004,
+          "word_hex": "3054a500",
+          "address": 10834992,
+          "module_location": {
+            "module": "Blood root.exe",
+            "rva": 218160
+          }
+        }
+      ]
+    }
+  ],
+  "reference_scan": {
+    "requested": true,
+    "maximum_per_candidate": 16,
+    "bytes_read": 438723972,
+    "block_read_failures": 0,
+    "unreadable_pages": 0
+  },
+  "limitations": [
+    "Exact displayed-value matches do not establish current HP or authoritative storage.",
+    "Mutable memory reads are not atomic.",
+    "Owner links and function offsets remain SDK-layout hypotheses.",
+    "Only writable pages and bounded pointer prefixes were searched.",
+    "No writes, injection, or gameplay input were performed."
+  ],
+  "source": {
+    "tool_sha256": "82d7def823f69485ed228482b65f533bb77e4d34dff6dc782c1860207915f808",
+    "fusion_runtime_sha256": "7046c8aff95e4ad4149bc469a083cf0fa50d5af9907c1189c1df3ed10f443770",
+    "process_reader_sha256": "c382027406b714a3e1663e6e5ec81accb1279346071c541ea09096564db2ef61",
+    "commit": "b6b0b1c9ef1699d3b2c34f64333f8e3c0c0cd6fa"
+  },
+  "offline_check": {
+    "schema": "bloodroot.stat_evidence.v1",
+    "evidence_kind": "process_observation",
+    "candidates": [
+      {
+        "payload_address": 396153992,
+        "analysis": {
+          "status": "observed",
+          "values": [
+            311.0,
+            100.0,
+            50.0,
+            35.0,
+            70.0,
+            80.0
+          ],
+          "anchors_match": true,
+          "sdk_prefix": {
+            "type_tags": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              2
+            ],
+            "padding_words": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "all_double_tags": true
+          },
+          "payload_first_suffix": {
+            "type_tags": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              2
+            ],
+            "padding_words": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "all_double_tags": true
+          },
+          "interpretation": "Repeated 16-byte records can support both shifted views; tags alone do not prove array origin, ownership, or current HP."
+        },
+        "owners": [
+          {
+            "identity": [
+              429634840,
+              678,
+              679,
+              1633,
+              402688712
+            ],
+            "values_pointer": 396153792,
+            "pointer_relationship_consistent": true
+          }
+        ]
+      }
+    ],
+    "interpretation": "Raw-byte consistency verified only; current/max HP, live ownership and enemy layout still require independent evidence."
+  }
+}

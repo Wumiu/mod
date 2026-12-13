@@ -1,0 +1,142 @@
+BLOOD ROOT 联机 MOD — 主手交接给 DeepSeek
+【本轮最新：优先读 docs/LOCAL_PROGRESS.md 第一节】
+不要再把 Platform.mfx 的 12/0.4 当作原角色物理：整个 DAT 没有使用它的原生驱动动作。
+实际推进对象为 OI741，普通起跳读 AV10、基础重力 AV9，原生位移用百分之一像素。
+现已接入 Counter/String 世界显示候选，保留模板字体、原生文字分配和重绘；特殊MFX/动态字体/shader仍缺。
+原版普通解释器、私有事件域、全局 getter 和私有 FastLoop 均有自有助手证据。
+攻击构造实验仍只允许349，不能声称9类武器已完整接回。完整角色控制/能力/配装是最高优先。
+最新完整检查229项Python（1跳过）+95项JS通过；两端实际配置源码仅编译通过，未注入游戏。
+Counter/String 的原版机器码隔离各1008组，FastLoop1202组；原生入口核对现在30个。
+当前网络协议v3，两端必须同版。具体后续任务已更新 _dev/qoder/NEXT_TASKS.txt。
+【后续更新】先看 docs/LOCAL_PROGRESS.md 顶部“后续连续推进”和 _dev/qoder/NEXT_TASKS.txt。
+六资源匹配、连续跟随切区、二号救援、双向同区指引、近身索敌、双视口条件及数值保存源镜像
+已经实现候选并离线验证，勿照下文旧待办重复实现或声称已实机通过。
+原版AI关键坐标代理是 OI748；索敌 CModule 现在104字节，不是早期92字节。
+P1原版死亡还未隔离，独立分图与完整原版能力仍未完成。今天不注入或控制游戏。
+【2026-10-28 主手更新：优先读 docs/LOCAL_PROGRESS.md 首段】
+用户今天不能操控游戏，禁止自动操控、截图、启动/注入游戏测试或安排人工操作任务。
+已独立核对 _dev/qoder，修正碰撞 XMM ABI、移除默认 box 绕过和永久删地形范围策略；
+当时原生二号采用 Platform 垂直参数；此运动依据已被上方最新核对撤销。新增显示和指引保留。
+三个已核对 AV7 战斗动作加入有效生命 ×2 适配：保留引擎归一化 HP、战斗扣血减半。
+不要再同时把原生 HP/max 翻倍，否则变四倍。完整覆盖和游戏内稳定性尚未验收。
+地图/血量/永久奖励组合层见 coop/authority.py、health.py、world_store.py，已离线测试；
+原生跨图、雕像刷新、背包奖励仍未接入，不能说已完成共享世界。
+统一源码生成改用 tools/native_sources.py，新增文件不能漏拼依赖。
+可安全运行 Run-OfflineChecks.ps1 -VerifyAbi：只离线测试及自建隐藏系统助手，不附加游戏。
+当前依赖使用 py -3.10；裸 python 已变 3.13，不可直接沿用。
+下面是 10 月 27 日历史交接，旧 P0/P1 参数和待办须以上述最新记录为准。
+
+更新时间：2026-10-27，Asia/Shanghai。先阅读本文件及 docs/LOCAL_PROGRESS.md 最新段落。
+
+用户因 Codex 剩余额度不多，要求把大量后续工作交给 DeepSeek。你可以实际修改项目代码、运行离线验证、使用 REA；不要只写建议。但应独立核验已有报告，不把猜测当结论。
+
+【不可违背的工作边界】
+项目目录 D:\game2\blood root\mod，Windows PowerShell。
+用户已经明确：游戏操作及画面判断全部由用户完成。禁止窗口自动化、截图、自动移动/跳跃/攻击/读档/切图。可以只读检查进程、分析已有记录、准备由用户操作的限时测试。
+新的原生注入测试必须先等用户表示准备好；测试只接受用户按键，默认使用 keyboard 模式，最长 300 秒。不启动现有旧脚本的 scripted 模式。不强杀游戏或未清理的注入助手；若游戏暂停导致清理等待，请让用户恢复实际地图。
+不操作 Git、不提交、不上传。不要写入游戏 EXE、DAT、Modules 或真实存档。
+_dev/native-client-game 的 EXE/DAT/Modules 是原游戏的硬链接，不是独立资产副本！只有存档与配置是独立复制。不要通过硬链接改原资产。
+所有游戏对象创建/写入/销毁只能在已经验证的游戏线程帧边界执行；网络线程只交付输入和状态。不能从网络接受任意地址、HP 或位置改写。
+保留所有失败日志和生成的测试源码。修改脚本后，当前已加载的测试不会自动采用新版本；不要把不同版本结果混在一起。
+目前所有原生测试都已结束，最近报告确认双方临时对象为 0，副本事件标志已恢复，Hook 已卸载。不要直接沿用旧 PID、地址或 RunHeader。
+
+【完整目标，尚未完成】
+双人各自操作，主机权威的共享世界；第二人加入后敌人 HP ×2；不同图可以独立探索并有对方位置指引。
+宝箱等全游戏唯一奖励：世界只开一次，永久进度共享，不能为第二人重复生成唯一奖励。具体背包/装备分配仍需实现和说明。
+一个玩家进入另一个玩家所在图，不刷新该图怪物；加入者接收现有血量、尸体/待吸收模型和掉落。雕像休息的刷新与占用地图规则见 coop/maps.py 及 docs/COOP_PLAN.md，不自行推翻。
+
+【已被用户确认的事实】
+本地原生二号可以用 J/L 移动、I 跳跃、U 发射一类原生往返攻击；双方可独立攻击。
+两份真实游戏中的人物位置对应；曾经下沉/消失的问题在上一轮人物测试得到改善。
+世界显示修复后，用户已确认副本能看见主机的飞行武器等攻击物体。
+最新用户反馈：能直接走上斜坡，也不再在隐藏通道卡脚；一直跳是在尝试一个二号跳不上、主机能跳上的平台。不能把一直跳当作网络重复输入证据。
+独立 HP 使用原生 Lives 槽 1，实测可被敌方弹打到 0，原角色槽 0 不受影响。归零目前只禁用控制，无完整死亡/复活链。
+以上都是局部通过，不表示本轮整段稳定性已通过，见下面 P0。
+
+【P0：首先修复原生地形碰撞查询的间歇错误】
+最新测试目录：_dev/manual-coop-20261027-221546-564541。
+主机实际运行约 82 秒，客户端约 73 秒；host_exit/client_exit 均为 1。根因日志是主机 collision_query_error，客户端 WinError 10053 是随后连接结束的结果，不要只改网络重试掩盖根因。
+错误：purpose=terrain，access violation accessing 0xbbce638，body slot148、OI122、generation11880，sprite=0x1c9686b0，image201，候选 x1233/y1175，selector_types93。当时 scratch needed15904，提供的范围更大；不能直接认定只是空间不够。
+错误发生在 nativeQuery 内部，tools/native_collision_query.js 的 run。随后正常保护清理；owned_remaining=0，客户端 restored_group_flags=true。报告内有完整源码和 source hash。
+早先 _dev/manual-coop-20261027-211013-677733 也发生过原生查询内部错误；后来禁止空选择器后，212253-611980 曾完整运行300秒、24408次指定范围查询无错误。本次说明指定范围并未彻底解决问题，不要再次宣称已根治。
+现在始终使用 OI/OILindex 的 16位成对列表 + ffffffff 终止符，不要退回空指针的全精灵枚举模式。
+优先检查原生调用 ABI、寄存器、引擎精灵状态和输出列表别名，而不是在返回后简单 try/catch 忽略错误。当前 Frida NativeFunction 把 RVA34f50 声明为 fastcall(pointer,uint,uint,int,int,pointer,pointer)，第三个参数被当作 scaleY 位模式，但反编译中存在未使用参数，这是需要重新核对的线索，不是正确性的证明。
+特别注意构建295使用 float 角度：本轮已发现旧 SDK 的 rcAngle=int 声明不适用。调用链是否使用 XMM 寄存器传角度/缩放，需比较真实原版调用点和 DLL 接口后确认；此处只是待验证假设，不能直接照抄新 ABI。
+REA 证据：_dev/rea/collision-query.json、terrain-collision-coordinate-audit.json、scoped-collision-callers.json、scoped-collision-native-call-sites.json、collision-mask-core.json、collision-mask-callbacks.json。
+整改前先离线确认参数和所有权，补有针对性的回归验证。原生复测必须用户准备后进行，保留失败证据，不禁用保护。
+
+【P1：让二号具有与原角色相符的跳跃和通行能力】
+tools/local_player_core.js 是简化控制器，不是原版运动链。当前 jumpSpeed9.5、gravity0.45、fallSpeed12、speed4、stepHeight6。
+2026-10-27 离线测得平地单跳最高上升95像素。96像素或更高的平台可能因此差一点，但还需核对原版是否有长按增高、起跳速度、边缘宽容、碰撞框变化或其他能力，不盲目把 jumpSpeed 调大。
+优先从已有记录、REA 和原版 Platform.mfx/事件链找参数，减少让用户重复采集。若确需新动作，准备好再一次性让用户对照两个角色跳同一平台。
+现有斜坡：有支撑时逐像素抬升，最大6像素；小幅跟随下坡；高墙/低顶不能穿过。用户已实测走上坡成功。
+隐藏薄平台补丁：platform_core.js / native_flat_platforms.js，每步读取 qualifier78/28 的原生矩形平台；对未旋转、缩放1、厚度1..8像素的薄平台检查脚底跨越上沿，不依赖显示可见性，不干扰上穿。
+实际卡脚采样：_dev/manual-coop-20261027-220559-587314/stuck-terrain.json。
+平台 OI776 在 (1488,1248)，hotspot(48,0)，尺寸96x3；二号曾从 (1514,1248) 逐渐漏到 y1266，陷进可破坏墙。最新用户确认此卡脚问题改善。
+native_flat_platforms.js 后续应补充读类型/对象大小的防御检查（当前读取 E8 角度默认对象有足够 Active 结构）。其它旋转/粗厚形状仍走原生查询，不要把全部地形直接改成矩形。
+tests/test_platform_core.cjs 包含实际位置的12000步站立回归，以及上穿、侧移、从下方经过等验证。
+
+【P2：补全通用世界显示，而不是逐武器采样】
+当前通道由 tools/world_visual_core.js、native_world_visuals.js、replica_core.js、native_sprite_presentation.js、native_replica_probe.js 构成。
+主机在帧边界采样世界层原生 Active(type2)：会话单调实体编号、HFII/OI模板、坐标、动画/朝向/帧、缩放、float角度、图层、Z顺序、可移植混合与颜色参数。
+排除已单独处理的人物/私有计算器等 OI；通常对二号附近筛选，较低背景层全保留，最多512模型。
+客户端只呈现主机状态，禁用隔离副本当前帧26192组编译事件，不重新跑敌人AI/伤害。临时隐藏副本原有 Active 世界显示，私有实例用 COF_NOMOVEMENT，清理恢复。
+NativeDetachedObjects 已支持0/1/多原实例的创建、脱离同类链、空类型重插和清理。空链 previous sentinel 必须保留 OIL 索引，不能一律写 -32768。不要从别的进程复制指针。
+220559-587314 的世界显示测试：客户端11784次更新、创建988、移除767个呈现实例，正常清理；用户确认能看见主机飞行武器等。
+221546-564541 在碰撞错误前：728个状态、4282次客户端更新、创建621、移除408；不据此宣称整轮通过。
+剩余缺口：特殊扩展(type59等)、世界文字/Counter、低于100ms的短特效可能被10Hz快照漏掉、动态 shader 参数。
+混合效果低12位=13时 effect_param 是本进程拥有的 C++ shader 对象指针，禁止串行化/复制。当前保留副本构造器自己的shader。模式13切换到普通模式需要原版带析构的动作，禁止直接覆盖指针。
+native_sprite_presentation 使用 EXE 延迟 thunk：RVA5fe85 = Ordinal83 ModifSpriteEffect，RVA5fe8f = Ordinal97 MoveSpriteBefore；都是 WINAPI/stdcall。RVA21830 刷新原版排序批次。
+_dev/rea/portable-sprite-effect-actions.json、replica-sprite-order-and-layer.json、world-replica-native-create-and-order.json、world-replica-animation-stop.json 有证据。
+当前角度修复：ROC+E8 用 readFloat/writeFloat，wire为角度数值；如位模式1119485952实际是93.0度。原先全0人物样本掩盖错误。
+通道协议 bloodroot.native-presentation.v2。主机状态限256KiB，输入仍4KiB，不能为画面数据放宽客户端输入权限。
+后续同时控制证据体积：host/client报告现在保留每份完整世界快照，长测会产生较大JSON；可保留周期性完整快照与其余摘要，但不得破坏线上数据或丢掉错误现场。
+
+【P3：完整双人角色功能】
+当前只接入一类原版往返攻击 OI1631/HFII6136，子判定1629，原版负责命中、飞行、返回和回收。
+tools/native_actor_combat.js、native_expression_context.js、actor_scope_gate.c/.js、native_player_vitals.js 保存已有实现。
+只对同一事件选择中的唯一有效自有攻击根路由私有玩家对象；不扩大到共享怪物或原角色攻击。清理时保持实例身份检查。
+还需独立配装、其他原版攻击/技能、MP消耗、状态/受击硬直、死亡/复活、合理的二号HUD。
+伤害使用原版表达式求值与原生 Lives 操作；不要逐怪重写公式。CValue 只能复制数值，不得raw-copy字符串/所有权指针。
+
+【P4：敌人 HP ×2】
+_dev/deepseek/enemy-hp-audit.json / enemy-hp-audit-review.json / enemy-hp-profiles.json 是线索，不是部署完成。
+第一轮误说无HP零/边界比较，主手找到96处反例；第二轮已修正。38类档案仅来自一个运行时bank，不能当作全游戏全集。
+当前HP是实例 rVal 数组 AV7，不要改OC默认值假称已改实例。OI781普通默认68，但初始化还有难度分支和倍率，不能重复乘二。
+Boss最大值线索：OI1477读1478.AV12；1701读1702.AV3；1865读1878.AV8；793有读自身AV7。逐事件核验。
+需要存量与新生怪、Boss阶段、重连、人数变化的同一基准；最大HP和当前HP的处理规则应明确且幂等，不把加入当成刷新/复活。
+
+【P5：共享进度、存档、分图】
+coop/maps.py 已有17项离线测试，处理地图状态、占用、延后休息刷新、epoch、永久宝箱/解锁事实；尚未接原生恢复。
+原生 frame9 是一个大资源(19200x5120)，不等于完整物理房间ID。分图需建立稳定房间/场景标识与主机后台状态，不直接拿RunHeader地址或帧编号当网络地图ID。
+唯一奖励需事务性世界事实与背包适配、重复交付去重。禁止为测试自动覆盖用户存档；先只读备份和证据，必要的读档/画面操作由用户做。
+
+【已有 DeepSeek 显示审查：必须复核】
+_dev/deepseek/world-display-audit.json 及 audit_world_display.py 已存在，不能盲信摘要。
+它把大量静态 backdrop 也列入387个非Active显示类型，不表示387个都需要动态同步；部分“可视”是推断。
+37个短寿命候选不是37个已证明<6帧的特效，示例包含与目标无关的UI小常数条件。
+“没有按名字叫shader的对象，所以动态shader只有扩展私有接口”的结论不可靠。
+主手直接重新计数，frame9 对象普通动作63有93处、64有146处、65有2处、66有56处。应对照新构建原生动作分发表确认语义；旧SDK只声明到62，不能据旧SDK缺定义判定不存在。
+原生动作63设置效果名已有REA证据。显示报告仅统计4处action38，漏掉上述路径。
+语义已核对：expression12=FixedValue，15=NObjects，19=AltString；action24=Destroy，26/27=Hide/Show，57/58=前/后；param53=动态AV索引。
+
+【工具和验证】
+REA桥通常在 http://127.0.0.1:18771，已打开原EXE并完成Ghidra分析。tools/rea_query.py 会保存完整证据并只打印摘要；不要把大JSON全倒到对话。
+示例（PowerShell内调用Python）：from tools.rea_query import query; query('batch_decompile',{'addresses':['0x434f50']},'_dev/rea/新的不重名文件.json')。
+先读已有证据，不反复重跑相同查询。Ghidra默认地址基址0x400000，实机ASLR基址每进程独立。
+REA CLI D:/tools/rea/node_modules/rea-agents/scripts/rea.mjs；桥 tools/rea_bridge.mjs；Ghidra D:/tools/ghidra/ghidra_12.1.4_PUBLIC。
+Python工具用 $env:PYTHONIOENCODING='utf-8'，读取文件明确utf-8或utf-8-sig。Python3.10没有hashlib.file_digest。
+Capstone依赖在 _dev/python_modules。Node位于 C:\Users\18326\.cache\codex-runtimes\codex-primary-runtime\dependencies\node\bin\node.exe。
+Python全套：python -m unittest discover -s tests -p 'test_*.py'，最近157项，156通过、1平台相关跳过。
+Node测试：该Node --test tests/test_local_player_core.cjs tests/test_actor_scope_core.cjs tests/test_collision_scope_core.cjs tests/test_native_event_core.cjs tests/test_replica_core.cjs tests/test_world_visual_core.cjs tests/test_native_detached_objects.cjs tests/test_platform_core.cjs。
+相关测试分批通过；新增角度回归、空类型链、薄平台及斜坡均有覆盖。不要用镜像实现的无意义测试替代原生验收。
+准备人工测试入口 Start-NativeCoopTest.ps1，或 python -B tools/run_native_coop_test.py --host-pid 新PID --client-pid 新PID --seconds 300。用户准备好后才运行。
+tools/native_profile.py 在注入前核对EXE哈希、ASLR重定位后的24处入口前缀。已有Hook时不能重复按未修改前缀核验；避免同时挂多套测试。
+源EXE SHA256=80743925f19886cc8826a87285b80c218acc9c8e61f60dfcac05246dbf5ac2fa。
+DAT SHA256=2dff5608144a3cd95f454c865243a55931e8fc3a790792931f5473656858d4f2。
+
+【交付方式】
+先处理P0，再P1，按依赖继续P2..P5；可并行做离线索引，但共享文件需避免覆盖主改动。
+每一小阶段交付可运行改动、验证结果、失败记录、剩余限制和下一轮最少量人工操作。保持用户可玩证据与纯离线推断分开。
+不要反复让用户逐物体采集。用通用原生入口、静态事件、对象分类及少量代表性测试扩展覆盖。
+请在 _dev/deepseek/ 留阶段报告并更新 docs/LOCAL_PROGRESS.md。完成不了的具体阻塞要如实写出，禁止把总目标提前标成已完成。

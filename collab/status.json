@@ -1,0 +1,6 @@
+{
+  "owner": "local",
+  "focus": "005-A：用云端脚本离线导出已有移动轨迹；人工操作与采集严格分阶段",
+  "next": "执行 collab/cloud/20261026-2157-motion-and-human-handoff.md 的两个离线导出命令，提交完整输出和 summary 后交回 cloud；本轮不启动人工实验、不追旧 HP 地址、不改工具源码",
+  "updated": "2026-10-26T21:57:00+08:00"
+}
