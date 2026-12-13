@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -140,6 +141,65 @@ class StaticProfileCacheTests(unittest.TestCase):
             self.assertEqual(cache.stats['rebuilt_corrupt'], 1)
             self.assertEqual(cache._verified, {})
 
+    def test_transient_replace_conflict_retries_and_publishes_once(self):
+        with tempfile.TemporaryDirectory() as base:
+            cache = self.cache(self.make_root(base), base)
+            replace = os.replace
+            calls = []
+            def busy_once(source, destination):
+                calls.append(source)
+                if len(calls) == 1:
+                    raise PermissionError('shared by another reader')
+                return replace(source, destination)
+            with patch.object(static_profile.os, 'replace', side_effect=busy_once):
+                value = cache.load_or_build('world_fact_guard', 10, {}, lambda: {'ok': 1})
+            self.assertEqual(len(calls), 2)
+            self.assertEqual(cache.stats['writes'], 1)
+            self.assertEqual(cache.load_or_build('world_fact_guard', 10, {}, self.fail), value)
+            self.assertFalse(list(cache.cache_root.glob('*.pending')))
+
+    def test_busy_cache_does_not_break_preparation_or_hide_bad_profiles(self):
+        with tempfile.TemporaryDirectory() as base:
+            cache = self.cache(self.make_root(base), base)
+            payload = {'items': [1]}
+            with patch.object(static_profile.os, 'replace', side_effect=PermissionError('busy')) as replace:
+                result = cache.load_or_build('world_fact_guard', 10, {}, lambda: payload)
+                self.assertLessEqual(replace.call_count, 5)
+                self.assertEqual(result, payload)
+                result['items'].clear()
+                self.assertEqual(payload['items'], [1])
+                self.assertEqual(cache.stats['writes'], 0)
+                self.assertEqual(cache.stats['write_failures'], 1)
+                self.assertFalse(list(cache.cache_root.iterdir()))
+                with self.assertRaisesRegex(ValueError, 'runtime binding'):
+                    cache.load_or_build('bad', 10, {}, lambda: {'pid': 1})
+                with self.assertRaisesRegex(PermissionError, 'source'):
+                    cache.load_or_build('bad', 10, {}, self.denied_builder)
+            cache.load_or_build('world_fact_guard', 10, {}, lambda: payload)
+            self.assertEqual(cache.stats['writes'], 1)
+
+    @staticmethod
+    def denied_builder():
+        raise PermissionError('source')
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows file sharing semantics')
+    def test_windows_reader_held_across_rebuild_and_next_map(self):
+        with tempfile.TemporaryDirectory() as base:
+            cache = self.cache(self.make_root(base), base)
+            key, _ = cache._key('world_fact_guard', 9, {})
+            path = cache._path(key)
+            path.parent.mkdir()
+            path.write_bytes(b'{broken')
+            def build(resource):
+                return cache.load_or_build('world_fact_guard', resource, {}, lambda: {'map': resource})
+            with path.open('rb') as reader:
+                self.assertEqual(build(9), {'map': 9})
+                self.assertEqual(reader.read(), b'{broken')
+                self.assertEqual(build(10), {'map': 10})
+            self.assertEqual(build(9), {'map': 9})
+            self.assertEqual(json.loads(path.read_text())['payload'], {'map': 9})
+            self.assertFalse(list(cache.cache_root.glob('*.pending')))
+
     def test_prune_stale_removes_obsolete_fingerprints_only(self):
         with tempfile.TemporaryDirectory() as base:
             root = self.make_root(base)
@@ -150,10 +210,15 @@ class StaticProfileCacheTests(unittest.TestCase):
             old_file.write_text('{"identity":{"generator":"deadbeef"},"payload":{}}', encoding='utf-8')
             pending = cache_dir / 'leftover.json.pending'
             pending.write_text('{}', encoding='utf-8')
+            old = time.time() - 86400
+            os.utime(pending, (old, old))
+            in_progress = cache_dir / 'another.json.0123456789abcdef.pending'
+            in_progress.write_text('{}', encoding='utf-8')
             built = cache.load_or_build('sample', 9, {'f': True}, lambda: {'ok': 1})
             self.assertEqual(built, {'ok': 1})
             self.assertFalse(old_file.exists())
             self.assertFalse(pending.exists())
+            self.assertTrue(in_progress.exists())
             self.assertEqual(len(list(cache_dir.glob('*.json'))), 1)
             self.assertGreaterEqual(cache.stats['pruned'], 2)
 

@@ -1078,16 +1078,16 @@ def main():
         if remote is not None:remote.close()
         return
     import frida
-    # Two warm workers: host and client can reload concurrently when entering a
-    # door together, and all 6 gameplay map profiles are pre-warmed in worker RAM
-    # at session start so entering a new map never stalls on cold compilation.
+    # Only local games use this pool. A remote client prepares its maps on its
+    # own machine, so a second host worker would race to warm the same files.
+    local_workers=1 if remote is not None else 2
     raw_executor=PreparationExecutor(
-        max_workers=2,
+        max_workers=local_workers,
         initializer=_init_preparation_worker,
         initargs=(args.all_enemy_families,args.dual_target,args.allow_death,args.world_facts),
     )
     if PreparationExecutor is ProcessPoolExecutor:
-        for _ in range(2):
+        for _ in range(local_workers):
             raw_executor.submit(_noop_warm_ping)
     preparations=PreparationDispatcher(raw_executor)
     remote_preparations=None

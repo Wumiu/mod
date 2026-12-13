@@ -5,13 +5,14 @@ identities and native epochs are deliberately rejected. A second in-memory
 catalog parses each gameplay frame once per coordinator/worker process.
 """
 from copy import deepcopy
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from hashlib import sha256
 import json
 import os
 from pathlib import Path
 import secrets
 import threading
+import time
 
 from tools.fusion_chunks import GameFile
 from tools.gameplay_frames import GAMEPLAY_FRAMES, binary_signature, frame_dimensions
@@ -167,7 +168,8 @@ class StaticProfileCache:
         self._verified = {}
         self._pruned = False
         self._lock = threading.RLock()
-        self.stats = {'hits': 0, 'misses': 0, 'rebuilt_corrupt': 0, 'writes': 0, 'pruned': 0}
+        self.stats = {'hits': 0, 'misses': 0, 'rebuilt_corrupt': 0, 'writes': 0,
+                      'write_failures': 0, 'pruned': 0}
 
     def prune_stale(self):
         """Remove obsolete static-profile JSON files from older source fingerprints."""
@@ -184,10 +186,13 @@ class StaticProfileCache:
                     removed += 1
             except OSError:
                 pass
+        # A different process can be between closing its file and os.replace.
+        abandoned_before = time.time() - 3600
         for pending in list(self.cache_root.glob('*.pending')):
             try:
-                pending.unlink()
-                removed += 1
+                if pending.stat().st_mtime < abandoned_before:
+                    pending.unlink()
+                    removed += 1
             except OSError:
                 pass
         self.stats['pruned'] += removed
@@ -204,6 +209,29 @@ class StaticProfileCache:
 
     def _path(self, key):
         return self.cache_root / (key + '.json')
+
+    def _publish(self, path, encoded):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_name(path.name + '.' + secrets.token_hex(8) + '.pending')
+        stream = temporary.open('xb')
+        try:
+            with stream:
+                stream.write(encoded)
+                stream.flush()
+                os.fsync(stream.fileno())
+            # Windows readers may briefly deny replacement of the destination.
+            for attempt in range(4):
+                try:
+                    os.replace(temporary, path)
+                    return
+                except OSError as error:
+                    if attempt == 3 or not (isinstance(error, PermissionError) or
+                                            getattr(error, 'winerror', None) in (5, 32, 33)):
+                        raise
+                    time.sleep(0.01 * (2 ** attempt))
+        finally:
+            with suppress(OSError):
+                temporary.unlink()
 
     def load_or_build(self, kind, resource, features, builder):
         with self._lock:
@@ -238,18 +266,15 @@ class StaticProfileCache:
             encoded = _canonical({'identity': identity, 'payload': payload}).encode('utf-8')
             if len(encoded) > 32 * 1024 * 1024:
                 raise ValueError('static profile exceeds cache bound')
-            path.parent.mkdir(parents=True, exist_ok=True)
-            temporary = path.with_name(path.name + '.' + secrets.token_hex(8) + '.pending')
             try:
-                with temporary.open('xb') as stream:
-                    stream.write(encoded)
-                    stream.flush()
-                    os.fsync(stream.fileno())
-                os.replace(temporary, path)
+                self._publish(path, encoded)
+            except OSError:
+                # The profile is already validated. Optional disk persistence
+                # must never take down a travel worker during initialization.
+                self.stats['write_failures'] += 1
+            else:
                 self.stats['writes'] += 1
                 if not self._pruned:
-                    self.prune_stale()
-            finally:
-                if temporary.exists():
-                    temporary.unlink()
+                    with suppress(OSError):
+                        self.prune_stale()
             return deepcopy(payload)
