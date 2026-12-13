@@ -621,7 +621,7 @@ def new_remote_client_folder(root=None):
 
 
 def build_remote_client_command(python_executable, pid, host, port, join_code,
-                                stop_file, output_dir, reconnect_seconds=30.0, root=ROOT, tls_pin=None):
+                                stop_file, output_dir, reconnect_seconds=45.0, root=ROOT, tls_pin=None):
     from tools import invite_code
     clean_host, clean_port = invite_code.parse_endpoint(host, default_port=int(port))
     code = str(join_code).strip()
@@ -667,7 +667,7 @@ def remote_client_status_text(status, running=True):
         return '正在连接房主并等待握手验证…'
     state = status.get('state')
     if state == 'connecting':
-        return '正在等待房主开启房间并建立连接（最多自动重试 25 秒）…'
+        return '正在等待房主开启房间并建立连接（最多自动重试 45 秒）…'
     if state == 'connected':
         note = '（已自动无感重连）' if status.get('resumed') else ''
         return '已连接房主%s。请保持在地图内，等待双方角色出现。' % note
@@ -715,3 +715,63 @@ def remote_client_cleanup_verdict(output_dir, log_path=None, child_running=False
         if '"clean": true' in text:
             return {'state': 'clean_error', 'message': '客机连接结束，清理已完成。', 'session_error': text.splitlines()[-1][:400]}
     return {'state': 'unknown', 'message': '未找到完整客机清理记录；请确认游戏画面正常后再重连。'}
+
+
+def pick_loopback_port(preferred=18773):
+    """Return an available 127.0.0.1 TCP port, preferring `preferred` when free."""
+    import socket
+    candidates = []
+    if isinstance(preferred, int) and 1 <= preferred <= 65535:
+        candidates.append(preferred)
+    candidates.append(0)
+    for port in candidates:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            sock.bind(('127.0.0.1', port))
+            return int(sock.getsockname()[1])
+        except OSError:
+            continue
+        finally:
+            try:
+                sock.close()
+            except OSError:
+                pass
+    raise OSError('无法在 127.0.0.1 分配空闲模拟远程端口。')
+
+
+def build_local_remote_sim_plan(python_executable, host_pid, client_pid, trial_folder,
+                                client_paths, seconds, max_targets=0, flags=None,
+                                port=18773, join_code=None, sync_mode='coop',
+                                auto_shared=True, coop_save=None, enemy_hp_scale=2,
+                                use_tls=False, reconnect_seconds=45.0, root=ROOT):
+    """Build paired Host (--remote-client on 127.0.0.1) and remote_role_agent.py
+    commands so a single PC exercises the full remote co-op TCP/TLS stack locally."""
+    import secrets as _secrets
+    if type(host_pid) is not int or host_pid < 1 or type(client_pid) is not int or client_pid < 1:
+        raise ValueError('本地模拟异地需要同时检测到主机与二号两个游戏窗口。')
+    if host_pid == client_pid:
+        raise ValueError('主机与二号不能使用同一个游戏窗口。')
+    if type(port) is not int or not 1 <= port <= 65535:
+        raise ValueError('模拟远程端口必须为 1 至 65535。')
+    code = str(join_code).strip() if join_code else _secrets.token_urlsafe(24)
+    if not 8 <= len(code) <= 256 or any(ch.isspace() for ch in code):
+        raise ValueError('模拟远程加入码必须为 8 至 256 位且不含空格。')
+    remote = {'listen': '127.0.0.1', 'port': port, 'join_code': code}
+    host_cmd = build_trial_command(
+        python_executable, host_pid, 0, trial_folder, seconds, max_targets, flags,
+        persistence=None, remote=remote, sync_mode=sync_mode, auto_shared=auto_shared,
+        coop_save=coop_save, enemy_hp_scale=enemy_hp_scale, frp=bool(use_tls))
+    client_cmd = None
+    if not use_tls:
+        client_cmd = build_remote_client_command(
+            python_executable, client_pid, '127.0.0.1', port, code,
+            client_paths['stop_file'], client_paths['output'],
+            reconnect_seconds=reconnect_seconds, root=root, tls_pin=None)
+    return {
+        'host_command': host_cmd,
+        'client_command': client_cmd,
+        'remote': remote,
+        'use_tls': bool(use_tls),
+        'client_pid': client_pid,
+        'reconnect_seconds': float(reconnect_seconds),
+    }

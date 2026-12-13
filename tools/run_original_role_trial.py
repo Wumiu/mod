@@ -397,12 +397,14 @@ def _read_visual_pose(p,visual,width,height):
 
 def prepare(role,pid,trial,seconds,rediscover=False,attack_replay=False,runheader=None,all_enemy_families=False,dual_target=False,world_facts=False,remote_client=False,allow_full_scan=True,pool_out=None):
     cached=None if rediscover or runheader is not None else json.loads((ROOT/'_dev/role-trial'/(role+'-preflight.json')).read_text(encoding='utf-8'))
-    expected_paths=((ROOT/'Blood root.exe').resolve(),) if role=='host'or remote_client else ((ROOT/'Blood root.exe').resolve(),(ROOT/'_dev/native-client-game/Blood root.exe').resolve())
+    expected_paths=((ROOT/'Blood root.exe').resolve(),) if role=='host' and not remote_client else ((ROOT/'Blood root.exe').resolve(),(ROOT/'_dev/native-client-game/Blood root.exe').resolve())
     game=get_static_game(ROOT/'Blood root.dat',DAT_SHA256);cache=static_profiles()
     cache_started=dict(cache.stats);catalog_started=dict(game.stats)
     with WindowsProcess(pid)as p:
         meta=process_metadata(p)
-        if Path(meta['image_path']).resolve() not in expected_paths or cached and meta['process_started_100ns']!=cached['process']['process_started_100ns']:
+        resolved_image=Path(meta['image_path']).resolve()
+        path_ok=(resolved_image in expected_paths) or (remote_client and resolved_image.name.lower()=='blood root.exe')
+        if not path_ok or cached and meta['process_started_100ns']!=cached['process']['process_started_100ns']:
             raise ValueError('trial process changed; refresh the read-only preflight')
         profile=verify_native_profile(p,meta);rh=runheader if runheader is not None else cached['runheader']if cached else 0
         binding_path='preflight'
@@ -423,9 +425,18 @@ def prepare(role,pid,trial,seconds,rediscover=False,attack_replay=False,runheade
             originals[key]=rows[0]
         live_visual_pose=_read_visual_pose(p,originals['visual'],frame['width'],frame['height'])
         arrows=[i for i in frame['instances']if i['oi']==1454]
+        guide_insts=[i for i in frame['instances']if i['oi']==991]
         guides=[row for row in pool['objects']if row['oi']==991 and row['object_type']==7]
-        guide_template={'oi':1454,'hfii':arrows[0]['handle'],'layer':originals['body']['layer']} if len(arrows)==1 else None
-        guide_counter=guides[0] if len(guides)==1 else None
+        guide_template={'oi':1454,'hfii':arrows[0]['handle'],'layer':originals['body']['layer']} if arrows else None
+        # Prefer the static frame template for OI 991 (damage-number counter) so
+        # transient live damage numbers during combat/revive/reload never disable
+        # the teammate pointer for the entire map.
+        if guide_insts:
+            guide_counter={'oi':991,'hfii':guide_insts[0]['handle'],'layer':guide_insts[0]['layer'],'object_type':7}
+        elif guides:
+            guide_counter=guides[0]
+        else:
+            guide_counter=None
         app=struct.unpack('<I',read_exact(p,rh+0x18,4))[0];owner=owner_chain(p,app)[-1]
         base_profile=cache.load_or_build('role_trial',frame['index'],{'all_enemy_families':bool(all_enemy_families)},
             lambda:compile_profile(ROOT/'Blood root.dat',frame['index'],all_enemy_families,game=game))
@@ -903,7 +914,7 @@ def main():
     parser.add_argument('--remote-listen',default='0.0.0.0');parser.add_argument('--remote-port',type=int,default=18773)
     parser.add_argument('--remote-join-code')
     parser.add_argument('--frp-tls',action='store_true',help='Use the local Sakura TCP forwarding target and per-room TLS')
-    parser.add_argument('--remote-reconnect-seconds',type=float,default=30.0,help='Seconds to accept a resumed remote worker after a transient socket drop')
+    parser.add_argument('--remote-reconnect-seconds',type=float,default=45.0,help='Seconds to accept a resumed remote worker after a transient socket drop')
     parser.add_argument('--seconds',type=int,default=0,help='Per-map seconds; 0 is unlimited');parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--prepare-only',action='store_true');parser.add_argument('--rediscover',action='store_true');parser.add_argument('--attack-replay',action='store_true')
     parser.add_argument('--auto-shared',action='store_true',help='Start directly in shared combat phase without waiting for manual/polled phase promotion')
@@ -1584,7 +1595,8 @@ def main():
                 write_status()
             if kind=='native_statue_accepted':
                 if role not in configs or p.get('epoch')!=epochs[role] or p.get('resource')!=configs[role]['frame_resource']:
-                    raise ValueError('accepted-statue event belongs to another native lifetime')
+                    emit_event('coordinator','stale_statue_ignored',role=role,key=True,resource=p.get('resource'),local_epoch=p.get('epoch'),payload=p)
+                    continue
                 close_combat();world.end_rest(role)
                 refreshed_rows=world.rest(role,p['resource'],p['epoch'],p.get('serial'))
                 for changed in refreshed_rows:
@@ -1624,6 +1636,22 @@ def main():
         except Exception as caught:
             print_event(json.dumps({'kind':'presence_error','source':source,'target':target,'error':str(caught),'at':round(time.monotonic()-began,3)}),flush=True)
             return False
+    def _is_remote_drop(role,caught=None):
+        return role=='client' and remote is not None and (remote_reconnecting or remote.closed.is_set())
+    def _is_script_gone(caught):
+        msg=str(caught).lower()
+        return 'script has been destroyed' in msg or 'script is destroyed' in msg
+    def safe_script_call(role,method,*call_args):
+        script=scripts.get(role)
+        if script is None:return False
+        if _is_remote_drop(role):return False
+        try:
+            getattr(script.exports_sync,method)(*call_args)
+            return True
+        except Exception as caught:
+            if _is_remote_drop(role,caught) or (_is_script_gone(caught) and (role in travel_completed or role in traveling)):
+                return False
+            raise
     def send_initial_join_rendezvous():
         nonlocal initial_join_done,initial_join_wait_started,initial_join_last_probe,initial_join_wait_reason
         if initial_join_done or args.sync_mode!='coop':return
@@ -1685,7 +1713,7 @@ def main():
             'x':spawn_x,
             'y':spawn_y,
         }
-        scripts['client'].exports_sync.rendezvous(command)
+        if not safe_script_call('client','rendezvous',command):return
         initial_join_sent_epochs.add(epochs['client'])
         emit_event('coordinator','initial_join_rendezvous_sent',role='client',key=True,resource=host_res,local_epoch=epochs['client'],payload=command)
     def send_rendezvous():
@@ -1697,7 +1725,8 @@ def main():
             if role not in scripts or role in traveling or pending['sent_epochs'].get(role)==epochs[role]:continue
             if latest.get(role,{}).get('epoch')!=epochs[role]:continue
             command={name:value for name,value in pending.items()if name!='sent_epochs'}
-            scripts[role].exports_sync.rendezvous(command);pending['sent_epochs'][role]=epochs[role]
+            if not safe_script_call(role,'rendezvous',command):continue
+            pending['sent_epochs'][role]=epochs[role]
             emit_event('coordinator','encounter_rendezvous_sent',role=role,key=True,resource=command['resource'],local_epoch=epochs[role],payload=command)
     def send_normal_boss_rendezvous():
         if 'host'not in latest or 'client'not in latest or 'client'not in scripts or 'client'in traveling:return
@@ -1734,7 +1763,7 @@ def main():
             ry=max(arena['min_y']+16,min(arena['max_y']-16,hy))
             command={'session_id':trial,'command_id':f"boss-rendezvous:{epochs['host']}:{epochs['client']}:{boss['boss_id']}:{e['id']}",
                 'target_role':'client','resource':host_res,'encounter_id':boss['boss_id'],'x':rx,'y':ry}
-            scripts['client'].exports_sync.rendezvous(command)
+            if not safe_script_call('client','rendezvous',command):break
             normal_boss_rendezvous_sent.add(key)
             emit_event('coordinator','normal_boss_rendezvous_sent',role='client',key=True,resource=host_res,local_epoch=epochs['client'],payload=command)
             break
@@ -1761,7 +1790,7 @@ def main():
                 ack=encounter_acks.get(command_id,{}).get(role)
                 if ack and ack.get('epoch')==epochs[role]:continue
                 command={**base,'host_epoch':epochs['host'],'client_epoch':epochs['client']}
-                scripts[role].exports_sync.encounter(command)
+                if not safe_script_call(role,'encounter',command):continue
                 emit_event('coordinator','encounter_command_sent',role=role,resource=command['resource'],
                     local_epoch=epochs[role],peer_epoch=epochs['host'if role=='client'else'client'],payload=command)
                 sent+=1
@@ -1779,7 +1808,7 @@ def main():
                 ack=live_acks.get(command_id,{}).get(role)
                 if ack and ack.get('epoch')==epochs[role]:continue
                 command={**base,'host_epoch':epochs['host'],'client_epoch':epochs['client']}
-                scripts[role].exports_sync.liveOutcome(command)
+                if not safe_script_call(role,'liveOutcome',command):continue
                 emit_event('coordinator','live_rescue_note_sent',role=role,resource=command['resource'],
                     local_epoch=epochs[role],payload=command)
                 sent+=1
@@ -1816,7 +1845,7 @@ def main():
         if not chest_switches_learned or 'client' not in scripts or 'client' in traveling:return
         if chest_switches_sent_epoch==epochs['client']:return
         indexes=sorted(chest_switches_learned)
-        scripts['client'].exports_sync.chestSwitches({'indexes':indexes})
+        if not safe_script_call('client','chestSwitches',{'indexes':indexes}):return
         chest_switches_sent_epoch=epochs['client']
         emit_event('coordinator','chest_switches_sent',role='client',key=True,local_epoch=epochs['client'],payload={'indexes':indexes})
     def send_shared_grants(force=False):
@@ -1842,8 +1871,8 @@ def main():
                         local_epoch=epochs['client'],payload={'command_id':command_id,'bound_epoch':bound})
                     continue
                 command={**base,'host_epoch':epochs['host'],'client_epoch':epochs['client']}
+                if not safe_script_call('client','sharedGrant',command):continue
                 shared_grants[command_id]=command
-                scripts['client'].exports_sync.sharedGrant(command)
                 emit_event('coordinator','shared_grant_sent',role='client',resource=command['resource'],
                     local_epoch=epochs['client'],payload={'command_id':command_id,'index':command['index'],'operation':command['operation'],'delta':command['delta']})
                 sent+=1
@@ -1866,7 +1895,7 @@ def main():
                 ack=rescue_acks.get(command_id,{}).get(role)
                 if ack and ack.get('epoch')==epochs[role]:continue
                 command={**base,'host_epoch':epochs['host'],'client_epoch':epochs['client']}
-                scripts[role].exports_sync.rescuePrelude(command)
+                if not safe_script_call(role,'rescuePrelude',command):continue
                 emit_event('coordinator','rescue_prelude_sent',role=role,resource=command['resource'],
                     local_epoch=epochs[role],payload=command)
                 sent+=1
@@ -2091,8 +2120,12 @@ def main():
         if configs[role].get('regular_spawn_groups') and not world.maps._occupants(map_id(old_resource)):
             world.clear_regular_entities(old_resource)
         traveling.add(role)
-        scripts[role].exports_sync.stop();scripts[role].unload();sessions[role].detach()
-        del scripts[role];del sessions[role]
+        for _teardown in (lambda:scripts[role].exports_sync.stop(),lambda:scripts[role].unload(),lambda:sessions[role].detach()):
+            try:_teardown()
+            except Exception as _td_err:
+                if not (_is_remote_drop(role,_td_err) or _is_script_gone(_td_err)):
+                    emit_event('coordinator','travel_teardown_warning',role=role,resource=old_resource,local_epoch=old_epoch,payload={'error':str(_td_err)})
+        scripts.pop(role,None);sessions.pop(role,None)
         emit_event('coordinator','old_context_released',role=role,key=True,resource=old_resource,local_epoch=old_epoch,payload={'tcp_preserved':True})
         last_lifetime[role]=completion
         lifetime_history.append({'role':role,'epoch':epochs[role],'resource':configs[role]['frame_resource'],'completion':completion})
@@ -2169,7 +2202,8 @@ def main():
                             else:
                                 counts['discarded_during_travel']+=1
                         elif role in scripts:
-                            scripts[role].exports_sync.accept(packet['data']);counts['forwarded']+=1
+                            if safe_script_call(role,'accept',packet['data']):counts['forwarded']+=1
+                            else:counts['discarded_during_travel']+=1
                         else:counts['discarded_during_travel']+=1
                     if client.closed:error=error or 'trial TCP peer closed'
                 if overflow:error='trial callback queue overflow'
@@ -2183,7 +2217,14 @@ def main():
                                 remote_resumes+=1
                                 emit_event('coordinator','remote_agent_resumed',role='client',key=True,payload={'resumes':remote_resumes,**remote.summary()})
                                 print_event(json.dumps({'kind':'remote_agent_resumed','resumes':remote_resumes,'at':round(time.monotonic()-began,3)}),flush=True)
-                                if 'host'in latest:remote.push_state(latest['host'])
+                                chest_switches_sent_epoch=None;last_target_pick_key=None
+                                if 'client'in scripts and 'host'in latest:
+                                    notify_presence('host',True,latest['host'])
+                                    remote.push_state(latest['host'])
+                                elif 'host'in latest:
+                                    remote.push_state(latest['host'])
+                                if 'client'in traveling and 'client'not in preparing:
+                                    retry_at['client']=time.monotonic()
                             else:
                                 error=error or ('remote client control connection lost: '+str(detail))
                     elif remote.closed.is_set():
@@ -2224,15 +2265,24 @@ def main():
                         retries[role]+=1;retry_at[role]=time.monotonic()+TRAVEL_RETRY_SECONDS
                         emit_event('coordinator','prepared_binding_rejected',role=role,key=True,payload={'error':str(caught),**ticket})
                         continue
-                    # Attach failures are terminal, not preflight retries: a partial
-                    # native attachment must go through the common cleanup gate.
-                    attach(role)
+                    # Attach failures are terminal for local sessions, but if the remote
+                    # link dropped transiently between prepare and attach, keep the role
+                    # in traveling so reconnect grace can resume and re-attach cleanly.
+                    try:
+                        attach(role)
+                    except Exception as attach_err:
+                        if _is_remote_drop(role,attach_err):
+                            retries[role]+=1;retry_at[role]=time.monotonic()+TRAVEL_RETRY_SECONDS
+                            emit_event('coordinator','remote_attach_deferred',role=role,key=True,payload={'error':str(attach_err)})
+                            continue
+                        raise
                     traveling.remove(role);retry_at.pop(role,None);retries[role]=0
                     emit_event('coordinator','runtime_bind',role=role,key=True,resource=configs[role]['frame_resource'],local_epoch=epochs[role],payload=ticket)
                     print_event(json.dumps({'kind':'native_lifetime_ready','role':role,'epoch':epochs[role],'resource':configs[role]['frame_resource'],'tcp_preserved':True,'at':round(time.monotonic()-began,3)}),flush=True)
                     emit_event('coordinator','native_lifetime_ready',role=role,key=True,resource=configs[role]['frame_resource'],local_epoch=epochs[role],payload={'tcp_preserved':True})
                 for role in list(traveling):
                     if closing or role in preparing or time.monotonic()<retry_at[role]:continue
+                    if role=='client' and remote is not None and (remote_reconnecting or remote.closed.is_set()):continue
                     try:prepare_reload(role)
                     except (ValueError,OSError)as caught:
                         retries[role]+=1;retry_at[role]=time.monotonic()+TRAVEL_RETRY_SECONDS
@@ -2322,11 +2372,17 @@ def main():
                         added=[key for key in picked if key not in(targets or[])]
                         if args.max_targets:added=added[:max(0,args.max_targets-len(targets or[]))]
                         if added:
-                            targets=[*(targets or[]),*added]
+                            pushed_ok=True
                             for idx_chunk in range(0,len(added),64):
                                 chunk=added[idx_chunk:idx_chunk+64]
-                                for script in scripts.values():script.exports_sync.control({'targets':chunk})
-                            print_event(json.dumps({'kind':'shared_targets_selected','targets':targets,'added':added,'max_targets':args.max_targets}),flush=True)
+                                for r_name in list(scripts):
+                                    if not safe_script_call(r_name,'control',{'targets':chunk}):
+                                        pushed_ok=False
+                            if pushed_ok:
+                                targets=[*(targets or[]),*added]
+                                print_event(json.dumps({'kind':'shared_targets_selected','targets':targets,'added':added,'max_targets':args.max_targets}),flush=True)
+                            else:
+                                last_target_pick_key=None
                 if (last_status==0 and set(latest)=={'host','client'}) or time.monotonic()-last_status>=0.5:write_status();last_status=time.monotonic()
                 if persistence and time.monotonic()-last_checkpoint>=args.checkpoint_seconds:save_checkpoint()
                 if coop_store and args.coop_auto_backup_seconds>0 and time.monotonic()-last_coop_auto_backup>=args.coop_auto_backup_seconds:

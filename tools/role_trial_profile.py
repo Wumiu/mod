@@ -537,10 +537,44 @@ def compile_profile(path,resource,all_families=True,game=None):
                 if a['type']==2 and a['opcode']==17:
                     anim_action_counts[a['oi']]=anim_action_counts.get(a['oi'],0)+1
         regular_visual_by_root={}
+        regular_hitboxes_by_root={}
         for root_str,comp_ois in regular_family_companions.items():
             gra_cands=[o for o in comp_ois if 'グラ' in obj_names.get(o,'')]
             if gra_cands:
                 regular_visual_by_root[root_str]=max(gra_cands,key=lambda o:(anim_action_counts.get(o,0),-o))
+            roi=int(root_str)
+            hb_cands=[]
+            for o in [roi,*comp_ois]:
+                nm=obj_names.get(o,'')
+                if 'グラ' in nm:
+                    continue
+                if any(w in nm for w in ('攻撃','剣判定','武器判定','体判定','牙判定','爪判定','触手')):
+                    if o not in hb_cands:
+                        hb_cands.append(o)
+            if hb_cands:
+                regular_hitboxes_by_root[root_str]=sorted(hb_cands)[:4]
+        # Detect regular enemy roots whose own events overwrite X/Y from AVs each tick
+        # (e.g. Bat OI 785 G#10440: X=AV[23], Y=AV[24]), so Client pose sync keeps
+        # those AVs aligned instead of fighting the native movement overwrite.
+        regular_av_pos_by_root={}
+        reg_root_ints={int(k) for k in regular_family_companions}
+        x_avs_by_oi={};y_avs_by_oi={}
+        for g in groups:
+            for a in g['actions']:
+                if a['type']==2 and a['oi'] in reg_root_ints and a['opcode'] in (2,3):
+                    for p in a['parameters']:
+                        toks=p.get('expression',{}).get('tokens',[])
+                        if len(toks)==1 and toks[0].get('oi')==a['oi'] and toks[0].get('opcode')==16:
+                            raw_hex=toks[0].get('raw_hex','')
+                            if len(raw_hex)>=12:
+                                raw=bytes.fromhex(raw_hex)
+                                av_idx=int.from_bytes(raw[4:6],'little')
+                                if a['opcode']==2:x_avs_by_oi.setdefault(a['oi'],set()).add(av_idx)
+                                else:y_avs_by_oi.setdefault(a['oi'],set()).add(av_idx)
+        for oi in sorted(reg_root_ints):
+            xs=x_avs_by_oi.get(oi);ys=y_avs_by_oi.get(oi)
+            if xs and ys and len(xs)==1 and len(ys)==1:
+                regular_av_pos_by_root[str(oi)]=[next(iter(xs)),next(iter(ys))]
         save_guard=compile_save_guard_frame(frame)
         return {'markers':markers,'boss_markers':bosses,'static_markers':static_markers,'rest_actions':rests,'proxy_template':proxy_template,'bar_templates':bar_templates,'npc_attack_groups':attacks,'npc_attack_cleanup':cleanup[0],
                 'npc_attack_child_groups':children,'attack_always_condition':always[0]['runtime_offset'],'attack_never_condition':never[0]['runtime_offset'],'attack_ois':sorted(attack_ois),'damage_actions':damage,'effect_templates':templates,'weapon_images':weapon_images,
@@ -556,4 +590,6 @@ def compile_profile(path,resource,all_families=True,game=None):
                 'regular_spawn_groups':regular_spawn_groups,'regular_spawn_reset_groups':regular_spawn_reset_groups,
                 'regular_room_wipe_groups':regular_room_wipe_groups,'regular_family_companions':regular_family_companions,
                 'regular_visual_by_root':regular_visual_by_root,
+                'regular_hitboxes_by_root':regular_hitboxes_by_root,
+                'regular_av_pos_by_root':regular_av_pos_by_root,
                 'save_guard':save_guard,'spawn_coverage':spawn_coverage if all_families else None}

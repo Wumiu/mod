@@ -18,6 +18,7 @@
   const TARGET_POSE_4=['body_x','body_y','proxy_x','proxy_y'];
   const TARGET_POSE_6=['body_x','body_y','cam_x','cam_y','proxy_x','proxy_y'];
   const ROOT_SYNC_KEYS=['dir','group','x','y'];
+  const REG_HITBOX_KEYS=['active','anim','dir','dmg','frame','oi','poise','x','y'];
   const VISUAL_POSE_KEYS=['angle','animation','direction','frame','scale_x','scale_y','x','y'];
   const SPAWN_KEYS=['event_point','generation','kind','ordinal','parent_id'];
   const BOSS_STATE_ALLOWED=new Set(['carrier_state','companions','config_av13','config_av8','config_flags','form_av','form_flags','gate_locked','hitboxes','in_cutscene','projectiles','vis_effect','vis_effect_param','vis_visible']);
@@ -128,6 +129,16 @@
       !integer(p.animation,0,4095)||!integer(p.direction,0,31)||!integer(p.frame,0,65535)||
       !finite(p.scale_x,-64,64)||!finite(p.scale_y,-64,64)||Math.abs(p.scale_x)<0.001||Math.abs(p.scale_y)<0.001||!finite(p.angle,-36000,36000))throw new Error('invalid original-role pose');
     return p;
+  }
+  function validateRegularHitboxes(list,cfg){
+    if(!Array.isArray(list)||list.length>4)throw new Error('invalid regular enemy hitboxes');
+    for(const hb of list){
+      if(!hasExactKeys(hb,REG_HITBOX_KEYS)||!integer(hb.oi,1,32767)||
+        !integer(hb.x,-4096,cfg.width+4096)||!integer(hb.y,-4096,cfg.height+4096)||
+        !integer(hb.dir,0,31)||typeof hb.active!=='boolean'||
+        !integer(hb.anim,-1,4095)||!integer(hb.frame,-1,65535)||
+        !finite(hb.dmg,-100000,100000)||!finite(hb.poise,-100000,100000))throw new Error('invalid regular enemy hitboxes');
+    }
   }
   function validateBossHitboxes(list,cfg){
     if(!Array.isArray(list)||list.length>8)throw new Error('invalid normal boss state');
@@ -353,18 +364,19 @@
     }
     const seen=new Set(),dynamicCounts=new Map(),waveCounts=new Map(),normalBossCounts=new Map(),baseKeys=cfg.enemy_lifecycle?ENEMY_BASE_LIFE:ENEMY_BASE_STD;
     for(const e of data.enemies){
-      const dynamic=e&&e.spawn!==undefined,marker=markerById.get(e&&e.id),hasVisualPose=e&&e.visual_pose!==undefined,hasBossState=dynamic&&e.boss_state!==undefined,hasRootSync=!dynamic&&e&&e.root_sync!==undefined;
+      const dynamic=e&&e.spawn!==undefined,marker=markerById.get(e&&e.id),hasVisualPose=e&&e.visual_pose!==undefined,hasBossState=dynamic&&e.boss_state!==undefined,hasRootSync=!dynamic&&e&&e.root_sync!==undefined,hasRegHitboxes=!dynamic&&e&&e.reg_hitboxes!==undefined;
       if(hasVisualPose&&expectedRole!=='host')throw new Error('client cannot export enemy visual pose');
       if(hasBossState&&expectedRole!=='host')throw new Error('client cannot export boss state');
       if(hasRootSync&&expectedRole!=='host')throw new Error('client cannot export enemy root sync');
+      if(hasRegHitboxes&&expectedRole!=='host')throw new Error('client cannot export enemy regular hitboxes');
       let okKeys=!!e&&typeof e==='object';
       if(okKeys){
-        const expectedCount=baseKeys.length+(dynamic?1:0)+(hasRootSync?1:0)+(hasVisualPose?1:0)+(hasBossState?1:0);
+        const expectedCount=baseKeys.length+(dynamic?1:0)+(hasRootSync?1:0)+(hasRegHitboxes?1:0)+(hasVisualPose?1:0)+(hasBossState?1:0);
         let kCount=0;for(const k in e)if(hasOwn.call(e,k))kCount++;
         if(kCount!==expectedCount)okKeys=false;
         else{
           for(let i=0;i<baseKeys.length;i++)if(!hasOwn.call(e,baseKeys[i])){okKeys=false;break;}
-          if(okKeys&&((dynamic&&!hasOwn.call(e,'spawn'))||(hasRootSync&&!hasOwn.call(e,'root_sync'))||(hasVisualPose&&!hasOwn.call(e,'visual_pose'))||(hasBossState&&!hasOwn.call(e,'boss_state'))))okKeys=false;
+          if(okKeys&&((dynamic&&!hasOwn.call(e,'spawn'))||(hasRootSync&&!hasOwn.call(e,'root_sync'))||(hasRegHitboxes&&!hasOwn.call(e,'reg_hitboxes'))||(hasVisualPose&&!hasOwn.call(e,'visual_pose'))||(hasBossState&&!hasOwn.call(e,'boss_state'))))okKeys=false;
         }
       }
       if(!okKeys||(!marker&&!dynamic)||seen.has(e.id)||!integer(e.oi,0,32767)||
@@ -375,6 +387,7 @@
           !integer(rs.x,-4096,cfg.width+4096)||!integer(rs.y,-4096,cfg.height+4096)||
           !integer(rs.dir,0,31)||!integer(rs.group,0,0x40000000))throw new Error('invalid enemy root sync');
       }
+      if(hasRegHitboxes)validateRegularHitboxes(e.reg_hitboxes,cfg);
       if(!dynamic&&hasVisualPose){
         if(!hasExactKeys(e.visual_pose,VISUAL_POSE_KEYS))throw new Error('invalid enemy visual pose');
         pose(e.visual_pose,cfg);

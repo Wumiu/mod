@@ -52,7 +52,12 @@ class WindowsProcess:
         # No PROCESS_VM_WRITE, PROCESS_VM_OPERATION, hooks or input injection.
         self.handle = self.api.OpenProcess(0x0010 | 0x0400, False, pid)
         if not self.handle:
-            raise ctypes.WinError(ctypes.get_last_error())
+            err = ctypes.get_last_error()
+            if err == 87:
+                raise ProcessLookupError(
+                    '游戏进程 PID %s 已关闭或无效（WinError 87），请确认游戏窗口仍在运行。' % (pid,)
+                )
+            raise ctypes.WinError(err)
         try:
             if hasattr(self.api, 'IsWow64Process2'):
                 function = self.api.IsWow64Process2

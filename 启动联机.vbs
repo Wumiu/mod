@@ -2,7 +2,7 @@ Option Explicit
 Dim fso, sh, root, script, powerShell, command
 Set fso = CreateObject("Scripting.FileSystemObject")
 root = fso.GetParentFolderName(WScript.ScriptFullName)
-script = root & "\Start-Coop.ps1"
+script = root & "\tools\start_coop.ps1"
 powerShell = fso.BuildPath(fso.GetSpecialFolder(1), "WindowsPowerShell\v1.0\powershell.exe")
 If Not fso.FileExists(powerShell) Then powerShell = "powershell.exe"
 Set sh = CreateObject("WScript.Shell")

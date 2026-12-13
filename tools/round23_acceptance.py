@@ -23,7 +23,7 @@ FEATURES = {
 }
 REQUIRED_FILES = (
     'tools/run_original_role_trial.py', 'tools/coop_launcher.py', 'tools/entry_gate.py',
-    'Start-Coop.vbs', 'Start-Coop.cmd', 'Start-Coop.ps1',
+    '启动联机.vbs', 'tools/start_coop.ps1',
     'coop/lifecycle.py', 'coop/hp_plan.py', 'coop/world_facts.py',
     'coop/profile_bundle.py', 'coop/transition.py', 'coop/statue.py',
     'tools/target_profile.py', 'tools/world_fact_guard.py',
@@ -82,7 +82,7 @@ def inspect(root=ROOT):
 
 
 def manifest():
-    return {'launcher': 'Start-Coop.ps1 (no terminal, writes control.json itself)',
+    return {'launcher': 'tools/start_coop.ps1 (invoked by 启动联机.vbs, no terminal, writes control.json itself)',
             'baseline_command': 'py -3.10 tools/run_original_role_trial.py --host-pid <H> --client-pid <C> '
                                 '--rediscover --seconds 900 --output _dev/role-trial/<new>',
             'candidate_flags': list(FEATURES),

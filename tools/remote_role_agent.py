@@ -5,6 +5,7 @@ code. No game is launched and no keyboard/menu input is automated. The worker
 accepts no host filesystem paths; preparation output stays on this computer.
 """
 import argparse
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -27,6 +28,11 @@ OPTION_KEYS = {
     'enemy_lifecycle', 'allow_death', 'absorption_proof', 'absorption_optional',
     'sync_mode', 'enemy_hp_scale', 'role_restore_plan'
 }
+
+
+def _log_event(kind, **fields):
+    row = {'at': datetime.now(timezone.utc).isoformat(), 'kind': kind, **fields}
+    print(json.dumps(row, ensure_ascii=False), flush=True)
 
 
 def write_status(path, **fields):
@@ -63,8 +69,8 @@ def main():
     auth = parser.add_mutually_exclusive_group(required=True)
     auth.add_argument('--join-code')
     auth.add_argument('--tls-pin')
-    parser.add_argument('--connect-timeout', type=float, default=25.0)
-    parser.add_argument('--reconnect-seconds', type=float, default=30.0)
+    parser.add_argument('--connect-timeout', type=float, default=45.0)
+    parser.add_argument('--reconnect-seconds', type=float, default=45.0)
     parser.add_argument('--stop-file', type=Path)
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
@@ -87,6 +93,11 @@ def main():
             created_here = True
             write_status(folder / 'client-status.json', state='connecting', pid=args.pid,
                          host=args.host, port=args.port)
+        # Fail fast with a clear message if the chosen local game PID already closed.
+        from tools.windows_process import WindowsProcess
+        with WindowsProcess(args.pid) as _probe_proc:
+            if not _probe_proc.is_running():
+                raise ProcessLookupError('客机游戏窗口（PID %s）已关闭，请重新打开游戏进入地图后再加入房间。' % (args.pid,))
         connect_deadline = time.monotonic() + max(0.0, float(args.connect_timeout))
         session_id = None
         last_dial_error = None
@@ -181,15 +192,23 @@ def main():
             values['rediscover'] = True
             values['client_runheader'] = None
             native_args = SimpleNamespace(**values)
-            result = trial.prepare_lifetime('client', args.pid, session_id, native_args,
-                                            folder, epoch, previous, remote_client=True,
-                                            allow_full_scan=allow_scan)
+            t_prep = time.monotonic()
+            try:
+                result = trial.prepare_lifetime('client', args.pid, session_id, native_args,
+                                                folder, epoch, previous, remote_client=True,
+                                                allow_full_scan=allow_scan)
+            except Exception as prep_err:
+                _log_event('remote_client_prepare_failed', epoch=epoch, attempt=epoch_attempts[epoch],
+                           duration_ms=round((time.monotonic() - t_prep) * 1000, 1), error=str(prep_err))
+                raise
+            cfg, meta, profile, source = result
+            _log_event('remote_client_prepared', epoch=epoch, resource=cfg.get('frame_resource'),
+                       attempt=epoch_attempts[epoch], duration_ms=round((time.monotonic() - t_prep) * 1000, 1))
             with warmed_lock:
                 if not warmed_started['started']:
                     warmed_started['started'] = True
                     threading.Thread(target=_warm_client_profiles, args=(dict(options),),
                                      name='remote-client-warm', daemon=True).start()
-            cfg, meta, profile, source = result
             if isinstance(meta, dict):
                 meta = dict(meta)
                 meta['sandboxed'] = _client_is_sandboxed(args.pid, meta)
@@ -212,8 +231,7 @@ def main():
                     break
         watcher = threading.Thread(target=watch_stop, name='remote-client-stop', daemon=True)
         watcher.start()
-        print(json.dumps({'kind': 'remote_client_ready', 'session_id': session_id,
-                          'pid': args.pid, 'output': str(folder)}, ensure_ascii=False), flush=True)
+        _log_event('remote_client_ready', session_id=session_id, pid=args.pid, output=str(folder))
         reconnect_window = max(0.0, float(args.reconnect_seconds))
         while True:
             worker.serve(stop_event=stop)
@@ -223,8 +241,7 @@ def main():
             reconnected = False
             last_reconnect_error = None
             write_status(status_path, state='reconnecting', session_id=session_id, pid=args.pid)
-            print(json.dumps({'kind': 'remote_client_reconnecting', 'session_id': session_id,
-                              'grace_seconds': reconnect_window}, ensure_ascii=False), flush=True)
+            _log_event('remote_client_reconnecting', session_id=session_id, grace_seconds=reconnect_window)
             while not stop.is_set() and not worker.native_detached and time.monotonic() < deadline:
                 try:
                     new_stream, _ = worker_connect(
@@ -238,7 +255,7 @@ def main():
                     worker.rebind_stream(new_stream)
                     reconnected = True
                     write_status(status_path, state='connected', session_id=session_id, pid=args.pid, resumed=True)
-                    print(json.dumps({'kind': 'remote_client_resumed', 'session_id': session_id}, ensure_ascii=False), flush=True)
+                    _log_event('remote_client_resumed', session_id=session_id)
                     break
                 except Exception as conn_err:
                     last_reconnect_error = str(conn_err)
@@ -249,7 +266,7 @@ def main():
                 break
         cleanup = worker.safe_cleanup()
         write_status(status_path, state='stopped', session_id=session_id, cleanup=cleanup)
-        print(json.dumps({'kind': 'remote_client_stopped', 'cleanup': cleanup}), flush=True)
+        _log_event('remote_client_stopped', cleanup=cleanup)
     except Exception as caught:
         error = str(caught)
         if worker is None and created_here:
@@ -264,7 +281,7 @@ def main():
                     write_status(folder / 'client-status.json', state='blocked_safe',
                                  error=error, cleanup_error=str(cleanup_error))
                 error += '; cleanup: ' + str(cleanup_error)
-        print(json.dumps({'kind': 'remote_client_error', 'error': error}, ensure_ascii=False), flush=True)
+        _log_event('remote_client_error', error=error)
     finally:
         if stream is not None:
             try:

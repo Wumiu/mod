@@ -108,10 +108,15 @@ def compile_regular_non_q3_target_groups(path, resource=RESOURCE, game=None):
         regular_ois.add(site['created_oi'])
         regular_ois.add(site['position']['parent_oi'])
     regular_ois -= set(Q3_OIS) | set(BOSS_ROUTING_OIS)
-    existing_offsets = {row['offset'] for row in compile_target_config(path, resource, game=game)['groups']}
-    existing_offsets |= {row['offset'] for row in compile_boss_target_groups(path, resource, game=game)['groups']}
-    raw_rows = target_groups(groups, {oi: oi for oi in sorted(regular_ois)}, 703)
-    rows = [row for row in raw_rows if row['offset'] not in existing_offsets]
+    # Only exclude Boss-routed groups, NOT Q3 groups: multi-part regular enemies
+    # (e.g. Bat OI 785 + hurtbox OI 1613, Swordsman 1149 + 1154, Spider 1642 + 1647,
+    # Slime 1733 + 1734, Mermaid 1756 + 1754, Fish 1837 + 1835, etc.) run
+    # ForEach <non-Q3 root> FIRST and evaluate X(748)/Y(748) BEFORE selecting their
+    # Q3 hurtbox in a later condition. Keeping their offset in extra_groups lets
+    # enemy_target_gate.c try Q3 first and fall back to the selected non-Q3 root!
+    boss_offsets = {row['offset'] for row in compile_boss_target_groups(path, resource, game=game)['groups']}
+    raw_rows = target_groups(groups, {oi: oi for oi in sorted(regular_ois)}, 703, coord_opcodes=BOSS_COORD_OPCODES)
+    rows = [row for row in raw_rows if row['offset'] not in boss_offsets]
     return {'schema': REGULAR_EXTRA_SCHEMA, 'resource': resource,
             'group_count': len(rows), 'ois': sorted(regular_ois), 'groups': rows}
 

@@ -126,16 +126,31 @@ class RegularEnemySyncProfileTests(unittest.TestCase):
                 base_off = {r['offset'] for r in base['groups']}
                 boss_off = {r['offset'] for r in boss['groups']}
                 extra_off = {r['offset'] for r in extra['groups']}
-                self.assertGreater(len(extra['groups']), 50)
-                self.assertFalse(extra_off & base_off)
+                self.assertGreater(len(extra['groups']), 100)
+                # Multi-part regular roots (e.g. Bat OI 785 whose ForEach runs before
+                # Q3 hurtbox OI 1613 is selected) MUST appear in extra_groups even when
+                # their Q3 hurtbox also appears later in the same group.
+                self.assertTrue(extra_off & base_off)
                 self.assertFalse(extra_off & boss_off)
                 all_ois = {oi for r in extra['groups'] for oi in r['selectors']}
+                self.assertIn(785, all_ois)
                 self.assertFalse(all_ois & set(BOSS_ROUTING_OIS))
                 if res in (12, 14):
                     self.assertTrue({1430, 1431} <= all_ois)
                 oil_map = {oi: i for i, oi in enumerate(sorted(all_ois | {781}))}
                 bound = bind_target_config(base, oil_map, boss_groups=boss['groups'], extra_groups=extra['groups'])
                 self.assertEqual(len(bound['extra_groups']), len(extra['groups']))
+
+    def test_regular_hitboxes_and_av_pos_compiled_for_bat_and_all_maps(self):
+        for res in range(9, 15):
+            with self.subTest(resource=res):
+                prof = compile_profile(DAT, res, all_families=True, game=self.game)
+                hb_map = prof.get('regular_hitboxes_by_root') or {}
+                av_map = prof.get('regular_av_pos_by_root') or {}
+                self.assertIn('785', hb_map)
+                self.assertIn(785, hb_map['785'])
+                self.assertEqual(av_map.get('785'), [23, 24])
+                self.assertGreaterEqual(len(hb_map), 10)
 
 
 if __name__ == '__main__':

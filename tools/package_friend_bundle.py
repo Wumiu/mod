@@ -1,6 +1,6 @@
 """Package a clean, lightweight Mod-only patch archive for friend co-op testing.
 
-Bundles only the co-op runtime (`coop/`, `tools/`), launchers (`Start-Coop*`),
+Bundles only the co-op runtime (`coop/`, `tools/`), unified launcher (`启动联机.vbs`),
 dependency list (`requirements-friend.txt`), and guides. Strictly excludes game
 binaries (`Blood root.exe`, `Blood root.dat`, `Modules/`), vanilla saves
 (`data/*.sav`), sandbox saves (`_mod_state/`), and logs (`_dev/`).
@@ -18,15 +18,14 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(ROOT))
 
 ROOT_FILES = (
-    'Start-Coop.vbs',
-    'Start-Coop.cmd',
-    'Start-Coop.ps1',
-    'Start-CoopClient.vbs',
-    'Start-SakuraHost.vbs',
-    'Start-CoopClient.ps1',
+    '一键安装.bat',
+    '启动联机.vbs',
+    '一键导出日志.bat',
+    'MOD玩之前读我！！！！！使用须知.txt',
     'requirements-friend.txt',
-    '朋友测试说明.txt',
     'README.md',
+    'CONTRIBUTING.md',
+    'LICENSE',
 )
 REQUIRED_RUNTIME = (
     'coop/remote_agent.py',
@@ -40,6 +39,9 @@ REQUIRED_RUNTIME = (
     'tools/run_original_role_trial.py',
     'tools/runtime_probe.py',
     'tools/select-python.ps1',
+    'tools/start_coop.ps1',
+    'tools/install_coop.ps1',
+    'tools/collect_logs.py',
     'tools/data/enemy_families.json',
     'tools/data/reward_inventory.json',
 )

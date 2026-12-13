@@ -59,6 +59,10 @@ class Launcher:
         self.window = window
         self.self_check = self_check
         self.child = None
+        self.sim_client_child = None
+        self.sim_client_log = None
+        self.sim_client_paths = None
+        self.sim_client_pending = None
         self.active_run_kind = None
         self.folder = None
         self.remote_client_paths = None
@@ -69,9 +73,11 @@ class Launcher:
         self.heartbeat_stale = False
         self.closing = False
 
-        self.net_mode = tk.StringVar(value=initial_mode if initial_mode in ('local', 'remote_host', 'remote_client') else 'local')
-        self._cli_forced_mode = initial_mode in ('remote_host', 'remote_client')
+        valid_modes = ('local', 'local_remote_sim', 'remote_host', 'remote_client')
+        self.net_mode = tk.StringVar(value=initial_mode if initial_mode in valid_modes else 'local')
+        self._cli_forced_mode = initial_mode in ('local_remote_sim', 'remote_host', 'remote_client')
         self.remote_host = tk.BooleanVar(value=(self.net_mode.get() == 'remote_host'))
+        self.sim_use_tls = tk.BooleanVar(value=False)
         self.host_pid = tk.StringVar()
         self.client_pid = tk.StringVar()
         self.remote_port = tk.StringVar(value='18773')
@@ -128,16 +134,19 @@ class Launcher:
         ttk.Label(panel, text='Blood Root 联机', font=('Microsoft YaHei UI', 15, 'bold')).grid(
             row=0, column=0, columnspan=4, sticky='w')
 
-        # Row 1: Connection Mode Selector (3 modes)
+        # Row 1: Connection Mode Selector (4 modes)
         net_bar = ttk.Frame(panel)
         net_bar.grid(row=1, column=0, columnspan=4, sticky='w', pady=(8, 4))
         ttk.Label(net_bar, text='联机方式').pack(side='left', padx=(0, 8))
         self.mode_local_radio = ttk.Radiobutton(
-            net_bar, text='本机双开（单机同屏测试）', variable=self.net_mode, value='local', command=self.on_net_mode_changed)
-        self.mode_local_radio.pack(side='left', padx=(0, 10))
+            net_bar, text='本机双开', variable=self.net_mode, value='local', command=self.on_net_mode_changed)
+        self.mode_local_radio.pack(side='left', padx=(0, 8))
+        self.mode_sim_radio = ttk.Radiobutton(
+            net_bar, text='本地模拟异地', variable=self.net_mode, value='local_remote_sim', command=self.on_net_mode_changed)
+        self.mode_sim_radio.pack(side='left', padx=(0, 8))
         self.mode_host_radio = ttk.Radiobutton(
             net_bar, text='我是房主（远程开房）', variable=self.net_mode, value='remote_host', command=self.on_net_mode_changed)
-        self.mode_host_radio.pack(side='left', padx=(0, 10))
+        self.mode_host_radio.pack(side='left', padx=(0, 8))
         self.mode_client_radio = ttk.Radiobutton(
             net_bar, text='我是客机（远程加入）', variable=self.net_mode, value='remote_client', command=self.on_net_mode_changed)
         self.mode_client_radio.pack(side='left')
@@ -222,10 +231,25 @@ class Launcher:
         self.client_code_entry = ttk.Entry(client_row, textvariable=self.client_join_code, width=20, show='*')
         self.client_code_entry.pack(side='left', padx=(4, 0))
 
+        self.sim_net_frame = ttk.LabelFrame(
+            self.net_container,
+            text='本地模拟异地联机 · 本机 127.0.0.1 走完整远程 TCP 代理通道（单机实测异地联机流程）',
+            padding=(8, 6),
+        )
+        sim_row = ttk.Frame(self.sim_net_frame)
+        sim_row.pack(fill='x')
+        self.sim_tls_check = ttk.Checkbutton(
+            sim_row, text='启用 TLS 加密隧道（模拟 Sakura FRP）', variable=self.sim_use_tls)
+        self.sim_tls_check.pack(side='left', padx=(0, 12))
+        ttk.Label(
+            sim_row,
+            text='点“一键开双窗”进地图后直接点“启动联机”，自动配对房主与远程客机代理。',
+        ).pack(side='left')
+
         for var in (self.remote_port, self.join_code, self.public_endpoint, self.use_frp):
             var.trace_add('write', lambda *_args: (self.update_invite_preview(), self._save_prefs()))
         for var in (self.net_mode, self.coop_slot, self.coop_client_mode,
-                    self.double_enemy_hp, self.restore_host_coop,
+                    self.double_enemy_hp, self.restore_host_coop, self.sim_use_tls,
                     self.client_target_port):
             var.trace_add('write', lambda *_args: self._save_prefs())
 
@@ -320,7 +344,7 @@ class Launcher:
             self.refresh_sandbox_summary()
             window.after(160, self.poll)
             self.show_gate()
-            if initial_mode in ('remote_host', 'remote_client'):
+            if initial_mode in ('local_remote_sim', 'remote_host', 'remote_client'):
                 self.on_net_mode_changed()
 
     def refresh_local_ips(self):
@@ -442,6 +466,7 @@ class Launcher:
         self.remote_host.set(mode == 'remote_host')
         self.host_net_frame.pack_forget()
         self.client_net_frame.pack_forget()
+        self.sim_net_frame.pack_forget()
         if mode == 'remote_host':
             self.host_net_frame.pack(fill='x')
             self.client_pid.set('')
@@ -460,6 +485,14 @@ class Launcher:
             self.detect_button.configure(text='检测客机')
             self.start_button.configure(text='连接房主')
             self.stop_button.configure(text='断开并恢复')
+        elif mode == 'local_remote_sim':
+            self.sim_net_frame.pack(fill='x')
+            self.client_pid_label.configure(text='客机PID')
+            self.launch_client_button.configure(text='启动二号')
+            self.import_client_button.configure(text='导入原版→二号')
+            self.detect_button.configure(text='检测窗口')
+            self.start_button.configure(text='启动模拟异地')
+            self.stop_button.configure(text='停止并恢复')
         else:
             self.client_pid_label.configure(text='二号PID')
             self.launch_client_button.configure(text='启动二号')
@@ -487,6 +520,8 @@ class Launcher:
                             if self.use_frp.get() else '启动主机进入地图，启动联机后复制邀请码发给朋友。')
         elif mode == 'remote_client':
             self.status.set('客机模式：点“粘贴邀请码” → 点“启动客机”读档进地图 → 点“连接房主”。')
+        elif mode == 'local_remote_sim':
+            self.status.set('本地模拟异地：点“一键开双窗”读档进入地图后，点“启动模拟异地”（走 127.0.0.1 真实远程通道）。')
         else:
             self.status.set('本机双开：点“一键开双窗”读档进入地图后，点“启动联机”。')
 
@@ -539,14 +574,16 @@ class Launcher:
 
     def _set_idle_controls(self, enabled):
         mode = self.net_mode.get()
-        is_local = mode == 'local'
-        is_host = mode in ('local', 'remote_host')
-        is_client_role = mode in ('local', 'remote_client')
+        is_local = mode in ('local', 'local_remote_sim')
+        is_host = mode in ('local', 'local_remote_sim', 'remote_host')
+        is_client_role = mode in ('local', 'local_remote_sim', 'remote_client')
         base = 'normal' if enabled else 'disabled'
 
         self.mode_local_radio.configure(state=base)
+        self.mode_sim_radio.configure(state=base)
         self.mode_host_radio.configure(state=base)
         self.mode_client_radio.configure(state=base)
+        self.sim_tls_check.configure(state='normal' if (enabled and mode == 'local_remote_sim') else 'disabled')
 
         blocked_active = bool(getattr(self, 'blocked_pids', None) and (self._current_pid_set() & self.blocked_pids))
         self.start_button.configure(state='normal' if (enabled and not blocked_active) else 'disabled')
@@ -597,9 +634,11 @@ class Launcher:
             if not isinstance(data, dict):
                 return
             self._prefs_loading = True
-            if not self._cli_forced_mode and data.get('net_mode') in ('local', 'remote_host', 'remote_client'):
+            if not self._cli_forced_mode and data.get('net_mode') in ('local', 'local_remote_sim', 'remote_host', 'remote_client'):
                 self.net_mode.set(data['net_mode'])
                 self.remote_host.set(data['net_mode'] == 'remote_host')
+            if isinstance(data.get('sim_use_tls'), bool):
+                self.sim_use_tls.set(data['sim_use_tls'])
             if data.get('coop_slot') in ('1', '2', '3', '4'):
                 self.coop_slot.set(data['coop_slot'])
             if data.get('coop_client_mode') in ('resume_coop', 'personal', 'fresh'):
@@ -639,6 +678,7 @@ class Launcher:
                 'coop_load_mode': self.coop_load_mode.get(),
                 'remote_port': self.remote_port.get().strip() if self.remote_port.get().strip().isdigit() else '18773',
                 'use_frp': bool(self.use_frp.get()),
+                'sim_use_tls': bool(self.sim_use_tls.get()),
                 'public_endpoint': self._public_pref(),
                 'client_target_port': self.client_target_port.get().strip() if self.client_target_port.get().strip().isdigit() else '18773',
             }
@@ -774,9 +814,10 @@ class Launcher:
                         pid_str = str(data['pid'])
                         (self.host_pid if role == 'host' else self.client_pid).set(pid_str)
                         self._maybe_unlock_after_fresh_pids()
-                        if self.host_pid.get().strip() and self.client_pid.get().strip() and self.net_mode.get() == 'local':
-                            self.status.set('双窗口均已就绪（主机 %s / 二号 %s）；请在两窗读档进入地图后点“启动联机”。'
-                                            % (self.host_pid.get(), self.client_pid.get()))
+                        if self.host_pid.get().strip() and self.client_pid.get().strip() and self.net_mode.get() in ('local', 'local_remote_sim'):
+                            btn = '启动模拟异地' if self.net_mode.get() == 'local_remote_sim' else '启动联机'
+                            self.status.set('双窗口均已就绪（主机 %s / 二号 %s）；请在两窗读档进入地图后点“%s”。'
+                                            % (self.host_pid.get(), self.client_pid.get(), btn))
                         else:
                             hint = '请读档进入地图' if item.get('has_sav', True) else '当前无旧档，请在标题画面选 NEW GAME 新建游戏进入地图（存档将自动写入独立联机档）'
                             self.status.set('已以独立联机档 %s 启动%s游戏（PID %s）；%s。' % (
@@ -974,24 +1015,29 @@ class Launcher:
             rows = processes()
             model.gate(rows)
             remote_mode = (self.net_mode.get() == 'remote_host')
+            sim_mode = (self.net_mode.get() == 'local_remote_sim')
             if not self.host_pid.get().strip() or (not remote_mode and not self.client_pid.get().strip()):
                 if not self.detect():
                     return
                 rows = processes()
             host = int(self.host_pid.get())
             client = 0 if remote_mode else int(self.client_pid.get())
-            frp = remote_mode and self.use_frp.get()
+            frp = (remote_mode and self.use_frp.get()) or (sim_mode and self.sim_use_tls.get())
             if frp:
-                frp_tunnel.public_address(self.public_endpoint.get())
+                if remote_mode:
+                    frp_tunnel.public_address(self.public_endpoint.get())
                 try:
                     from cryptography import x509  # noqa: F401
                 except ImportError as exc:
-                    raise ValueError('FRP 房主缺少依赖。请在游戏目录执行 python -m pip install -r requirements-friend.txt 后重开启动器。') from exc
+                    raise ValueError('TLS 加密房间缺少依赖。请在游戏目录执行 python -m pip install -r requirements-friend.txt 后重开启动器。') from exc
                 self.room_pin = None
                 self.join_code.set(secrets.token_urlsafe(24))
-            remote = {'listen': frp_tunnel.LISTEN if frp else '0.0.0.0',
-                      'port': frp_tunnel.local_port(self.remote_port.get()),
-                      'join_code': self.join_code.get()} if remote_mode else None
+            sim_port = model.pick_loopback_port() if sim_mode else None
+            sim_code = secrets.token_urlsafe(24) if sim_mode else None
+            remote = ({'listen': '127.0.0.1', 'port': sim_port, 'join_code': sim_code} if sim_mode else
+                      ({'listen': frp_tunnel.LISTEN if frp else '0.0.0.0',
+                        'port': frp_tunnel.local_port(self.remote_port.get()),
+                        'join_code': self.join_code.get()} if remote_mode else None))
             seconds, targets = 0, 0
             sync_mode = 'coop'
             coop_slot = self.coop_slot.get().strip()
@@ -1021,10 +1067,20 @@ class Launcher:
             session_folder = model.new_folder()
             paths = model.trial_paths(session_folder)
             folder = paths['output']
-            command = model.build_trial_command(
-                sys.executable, host, client, folder, seconds, targets, flags,
-                persistence=None, remote=remote, sync_mode=sync_mode, auto_shared=True,
-                coop_save=coop_save_cfg, enemy_hp_scale=enemy_hp_scale, frp=frp)
+            sim_plan = None
+            sim_client_paths = None
+            if sim_mode:
+                sim_client_paths = model.new_remote_client_folder(root=ROOT)
+                sim_plan = model.build_local_remote_sim_plan(
+                    sys.executable, host, client, folder, sim_client_paths, seconds, targets, flags,
+                    port=sim_port, join_code=sim_code, sync_mode=sync_mode, auto_shared=True,
+                    coop_save=coop_save_cfg, enemy_hp_scale=enemy_hp_scale, use_tls=frp, root=ROOT)
+                command = sim_plan['host_command']
+            else:
+                command = model.build_trial_command(
+                    sys.executable, host, client, folder, seconds, targets, flags,
+                    persistence=None, remote=remote, sync_mode=sync_mode, auto_shared=True,
+                    coop_save=coop_save_cfg, enemy_hp_scale=enemy_hp_scale, frp=frp)
             self.folder = folder
             self.active_run_kind = 'coordinator'
             from coop.event_log import TrialEventLog
@@ -1034,7 +1090,8 @@ class Launcher:
                          'coop_slot': coop_slot, 'sync_mode': sync_mode, 'coop_load_mode': load_mode,
                          'coop_client_mode': client_mode, 'restore_source': restore_source,
                          'enemy_hp_scale': enemy_hp_scale,
-                         'native_sandbox': True, 'remote_client': remote_mode})
+                         'native_sandbox': True, 'remote_client': remote_mode or sim_mode,
+                         'local_remote_sim': sim_mode})
             self.last_status_mtime = None
             self.last_status_change = time.monotonic()
             self.heartbeat_stale = False
@@ -1046,14 +1103,25 @@ class Launcher:
                 stdin=subprocess.DEVNULL, stdout=self.log, stderr=subprocess.STDOUT,
                 env=env,
                 creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
+            if sim_mode:
+                self.sim_client_paths = sim_client_paths
+                if sim_plan['use_tls']:
+                    self.sim_client_pending = {
+                        'client_pid': client, 'port': sim_port, 'join_code': sim_code,
+                        'paths': sim_client_paths, 'reconnect_seconds': sim_plan['reconnect_seconds'],
+                    }
+                else:
+                    self._spawn_sim_client(sim_plan['client_command'], sim_client_paths, code=None)
             self.shared_requested = False
             self.update_invite_preview()
-            self.status.set('正在创建 Sakura FRP 房间，监听就绪后即可复制邀请码。' if frp else
+            self.status.set('正在启动本地模拟异地联机（127.0.0.1:%s%s），自动连接远程客机代理…'
+                            % (sim_port, ' + TLS' if frp else '') if sim_mode else
+                            '正在创建 Sakura FRP 房间，监听就绪后即可复制邀请码。' if frp else
                             '房主正在监听端口 %s；请点击“复制邀请码”发给朋友，朋友在启动器选“我是客机”点“粘贴邀请码→连接房主”。'
                             % remote['port'] if remote_mode else
                             '已启动联机助手；等待两端角色心跳（就绪后自动进入共享战斗）。')
             self.refresh_sandbox_summary()
-            self.gate_note.set('输出目录：' + str(folder))
+            self.gate_note.set(('输出目录：%s｜模拟客机日志：%s' % (folder, sim_client_paths['session'])) if sim_mode else ('输出目录：' + str(folder)))
             self._set_idle_controls(False)
             self.stop_button.configure(state='normal')
             self.shared_button.configure(state='disabled')
@@ -1075,6 +1143,61 @@ class Launcher:
             if self.folder is not None and not (self.folder / 'result.json').exists():
                 self.folder = None
             self.active_run_kind = None
+
+    def _spawn_sim_client(self, command, paths, code=None):
+        self.sim_client_log = paths['log'].open('xb')
+        env = {**os.environ, 'PYTHONIOENCODING': 'utf-8'}
+        if code:
+            env['BR_COOP_ROOM_CODE'] = code
+        self.sim_client_child = subprocess.Popen(
+            [str(part) for part in command], cwd=ROOT,
+            stdin=subprocess.DEVNULL, stdout=self.sim_client_log, stderr=subprocess.STDOUT,
+            env=env,
+            creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0,
+        )
+
+    def _poll_sim_client_pending(self):
+        if self.sim_client_pending is None or self.folder is None:
+            return
+        from coop.tunnel_tls import PIN
+        pending = self.sim_client_pending
+        try:
+            ready = json.loads((self.folder / 'frp-ready.json').read_text(encoding='utf-8'))
+            pin = ready['pin']
+            if ready['port'] != pending['port'] or not PIN.fullmatch(pin):
+                return
+        except (OSError, ValueError, KeyError, TypeError):
+            return
+        self.sim_client_pending = None
+        client_cmd = model.build_remote_client_command(
+            sys.executable, pending['client_pid'], '127.0.0.1', pending['port'], pending['join_code'],
+            pending['paths']['stop_file'], pending['paths']['output'],
+            reconnect_seconds=pending['reconnect_seconds'], root=ROOT, tls_pin=pin)
+        self._spawn_sim_client(client_cmd, pending['paths'], code=pending['join_code'])
+
+    def _cleanup_sim_client(self, signal_stop=False):
+        self.sim_client_pending = None
+        if signal_stop and self.sim_client_paths is not None:
+            try:
+                stop_file = self.sim_client_paths['stop_file']
+                if not stop_file.exists():
+                    stop_file.write_text('stop\n', encoding='utf-8')
+            except OSError:
+                pass
+        if self.sim_client_child is not None:
+            try:
+                self.sim_client_child.wait(timeout=5.0)
+            except subprocess.TimeoutExpired:
+                pass
+            if self.sim_client_child.poll() is not None:
+                self.sim_client_child = None
+        if self.sim_client_child is None and self.sim_client_log is not None:
+            try:
+                self.sim_client_log.close()
+            except OSError:
+                pass
+            self.sim_client_log = None
+            self.sim_client_paths = None
 
     def start_shared(self):
         if self.child is None or self.folder is None or self.active_run_kind != 'coordinator':
@@ -1177,6 +1300,7 @@ class Launcher:
             self.log.close()
             self.log = None
         self.child = None
+        self._cleanup_sim_client(signal_stop=True)
         self.active_run_kind = None
         self.room_pin = None
         self.update_invite_preview()
@@ -1244,6 +1368,9 @@ class Launcher:
                     self._finish()
             else:
                 self._read_room_pin()
+                self._poll_sim_client_pending()
+                if self.sim_client_child is not None and self.sim_client_child.poll() is not None:
+                    self._cleanup_sim_client(signal_stop=False)
                 status = model.read_status(self.folder) if self.folder is not None else None
                 try:
                     status_path = self.folder / 'status.json'
@@ -1301,10 +1428,15 @@ def main():
     parser.add_argument('--self-check', action='store_true')
     parser.add_argument('--client-mode', action='store_true', help='Open directly in Remote Client (join friend) mode')
     parser.add_argument('--host-mode', action='store_true', help='Open directly in Remote Host mode')
+    parser.add_argument('--local-remote-sim', action='store_true', help='Open directly in Local Remote-Coop Simulation mode')
     parser.add_argument('--sakura-host', action='store_true', help='Open the TCP tunnel host panel')
     parser.add_argument('--enemy-proof', action='store_true', help='Preset the bundled native enemy-projectile acceptance run; waits for the operator to start')
     args = parser.parse_args()
-    initial_mode = 'remote_client' if args.client_mode else ('remote_host' if args.host_mode or args.sakura_host else 'local')
+    initial_mode = (
+        'remote_client' if args.client_mode else
+        'local_remote_sim' if args.local_remote_sim else
+        ('remote_host' if args.host_mode or args.sakura_host else 'local')
+    )
     window = tk.Tk()
     if args.self_check:
         window.withdraw()

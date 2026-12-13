@@ -127,7 +127,7 @@ class StatEvidenceTests(unittest.TestCase):
         self.assertEqual(module_location(0xFF1000, modules), {'module': 'Blood root.exe', 'rva': 0x1000})
 
     def test_returned_game_bytes_link_panel_hp_to_instance_value_twelve(self):
-        path = Path(__file__).resolve().parents[1] / 'collab/shared/dumps/002-stats-idle.json'
+        path = Path(__file__).resolve().parents[1] / 'tests/fixtures/002-stats-idle.json'
         evidence = json.loads(path.read_text(encoding='utf-8-sig'))
         candidate = evidence['candidates'][0]
         owner = candidate['owners'][0]

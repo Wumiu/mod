@@ -1,4 +1,5 @@
 """Bounded asynchronous lifetime preparation with stale-result invalidation."""
+from concurrent.futures import BrokenExecutor, ThreadPoolExecutor
 import time
 
 
@@ -10,15 +11,34 @@ class PreparationDispatcher:
     still finish at the OS level, but its ticket can no longer be installed.
     """
 
-    def __init__(self, executor):
+    def __init__(self, executor, fallback_factory=None):
         self.executor = executor
+        self._fallback_factory = fallback_factory
         self._serial = 0
         self._jobs = {}
         self._retired = {}
         self._deferred = {}
         self.closed = False
         self.stats = {'submitted': 0, 'cancelled': 0, 'completed': 0, 'polls': 0,
-                      'max_result_wait_ms': 0.0}
+                      'max_result_wait_ms': 0.0, 'pool_recoveries': 0}
+
+    def _recover_executor(self):
+        old = self.executor
+        factory = self._fallback_factory or (lambda: ThreadPoolExecutor(max_workers=1))
+        self.executor = factory()
+        self.stats['pool_recoveries'] += 1
+        self._retired.clear()
+        try:
+            old.shutdown(wait=False, cancel_futures=True)
+        except Exception:
+            pass
+
+    def _submit_with_recovery(self, function, args):
+        try:
+            return self.executor.submit(function, *args)
+        except BrokenExecutor:
+            self._recover_executor()
+            return self.executor.submit(function, *args)
 
     def submit(self, owner, function, *args):
         if self.closed:
@@ -33,7 +53,7 @@ class PreparationDispatcher:
             self._deferred[owner] = (function, args)
         else:
             self._retired.pop(owner, None)
-            future = self.executor.submit(function, *args)
+            future = self._submit_with_recovery(function, args)
         self._jobs[owner] = (ticket, future)
         self.stats['submitted'] += 1
         return ticket
@@ -68,7 +88,7 @@ class PreparationDispatcher:
                 self._retired.pop(owner, None)
                 function, args = self._deferred.pop(owner)
                 try:
-                    future = self.executor.submit(function, *args)
+                    future = self._submit_with_recovery(function, args)
                 except Exception as error:
                     self._jobs.pop(owner, None)
                     self.stats['completed'] += 1
@@ -81,6 +101,9 @@ class PreparationDispatcher:
             started = time.monotonic()
             try:
                 result, error = future.result(), None
+            except BrokenExecutor as caught:
+                self._recover_executor()
+                result, error = None, caught
             except Exception as caught:
                 result, error = None, caught
             elapsed = (time.monotonic() - started) * 1000

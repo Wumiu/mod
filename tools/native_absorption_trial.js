@@ -171,7 +171,7 @@ root.NativeAbsorptionTrial={create(e){
    }
   }
  }catch(x){failure=String(x);}}});
- return {snapshot(){const rows=CONFIG.role==='host'?commits:pending;return rows.size?[...rows.values()].sort((a,b)=>a.target<b.target?-1:1):null;},step(peer){
+ return {snapshot(activeTargets){const rows=CONFIG.role==='host'?commits:pending;if(!rows.size)return null;const out=[];for(const entry of rows.values()){if(activeTargets!==undefined&&(!activeTargets||!activeTargets.has(entry.target)))continue;out.push(entry);}return out.length?out.sort((a,b)=>a.target<b.target?-1:1):null;},clearPending(){pending.clear();},step(peer){
   if(failure)throw new Error(failure);if(closed)return;
   if(CONFIG.role==='host'&&peer&&Array.isArray(peer.absorption))for(const c of peer.absorption)acceptRequest(c);
   if(CONFIG.role==='client'&&peer&&Array.isArray(peer.absorption))for(const c of peer.absorption){

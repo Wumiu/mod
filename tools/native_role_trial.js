@@ -103,6 +103,8 @@ const regularSpawnResetGroups=Array.isArray(CONFIG.regular_spawn_reset_groups)?C
 const regularRoomWipeGroups=Array.isArray(CONFIG.regular_room_wipe_groups)?CONFIG.regular_room_wipe_groups:[];
 const regularFamilyCompanions=CONFIG.regular_family_companions&&typeof CONFIG.regular_family_companions==='object'?CONFIG.regular_family_companions:{};
 const regularVisualByRoot=CONFIG.regular_visual_by_root&&typeof CONFIG.regular_visual_by_root==='object'?CONFIG.regular_visual_by_root:{};
+const regularHitboxesByRoot=CONFIG.regular_hitboxes_by_root&&typeof CONFIG.regular_hitboxes_by_root==='object'?CONFIG.regular_hitboxes_by_root:{};
+const regularAvPosByRoot=CONFIG.regular_av_pos_by_root&&typeof CONFIG.regular_av_pos_by_root==='object'?CONFIG.regular_av_pos_by_root:{};
 const regularSpawnGroupById=new Map(regularSpawnGroups.map(g=>[g.source_group,g]));
 const regularSpawnGroupsByPair=new Map();
 for(const g of regularSpawnGroups){
@@ -1906,6 +1908,9 @@ function releaseCutsceneLock(){
     setWaveAV(ctrl.p,0,0);setWaveAV(ctrl.p,1,0);
     setFlagBit(ctrl.p,5,false);setFlagBit(ctrl.p,6,false);setFlagBit(ctrl.p,11,false);setFlagBit(ctrl.p,12,false);
    }
+   for(const dlg of findLiveObjectsByOi(1278)){
+    if(safeNumber(dlg.p,1)!==0)setWaveAV(dlg.p,1,0);
+   }
   }
   try{
    const gOwner=ptr(CONFIG.global_owner),cnt=gOwner.add(0x264).readU32(),arr=gOwner.add(0x268).readPointer();
@@ -2608,7 +2613,7 @@ function closeOperations(reason){
  operationJournal.closeGeneration(combatGeneration,reason);
  for(const h of pendingHits)reconciledHits.push({...h,outcome:'awaiting_reconciliation',reason});
  for(const a of attackOutbox)reconciledAttacks.push({...a,outcome:'cancelled',reason});
- const result={hits:pendingHits.length,attacks:attackOutbox.length};pendingHits.length=0;attackOutbox.length=0;return result;
+ const result={hits:pendingHits.length,attacks:attackOutbox.length};pendingHits.length=0;attackOutbox.length=0;if(absorption&&typeof absorption.clearPending==='function')absorption.clearPending();return result;
 }
 /* Enemy attacks are created by the enemy's own events next to its own body, so
  * the owning enemy is resolved by position. Queue saturation is a consistency
@@ -3076,9 +3081,13 @@ function activate(){
 }
 function updateGuide(){
  if(!guide)return;
+ if(!peerVisible||!peer||peer.resource!==CONFIG.frame_resource||!peer.pose){
+  try{guide.hide();}catch(ignored){}
+  return;
+ }
  try{
   const local=pose(ptr(CONFIG.body.addr));
-  if(!peer||!peer.pose||!Number.isFinite(peer.pose.x)||!Number.isFinite(peer.pose.y)||
+  if(!Number.isFinite(peer.pose.x)||!Number.isFinite(peer.pose.y)||
      !Number.isFinite(local.x)||!Number.isFinite(local.y)){
    guide.hide();
    if(!guideWarned){guideWarned=true;send({kind:'trial_guide_error',role:CONFIG.role,error:'non-finite pose',peer:peer&&peer.pose,local});}
@@ -3300,6 +3309,103 @@ function captureRegularVisualPose(r){
  if(!vis)return null;
  try{const vp=pose(vis.p);RoleTrialCore.pose(vp,CONFIG);return vp;}catch(error){return null;}
 }
+function findRegularCompanionByOi(root,r,oi){
+ if(!Number.isInteger(oi))return null;
+ if(root&&root.oi===oi&&inTable(root)&&!root.queued&&!(root.p.add(0x7c).readU16()&1))return root;
+ if(r&&r.oi===oi&&inTable(r)&&!r.queued&&!(r.p.add(0x7c).readU16()&1))return r;
+ const anchor=(root&&inTable(root)&&!root.queued)?root:r;
+ if(!anchor||!inTable(anchor))return null;
+ const rootFixed=fixed(anchor),rootLink=safeNumber(anchor.p,4)>>>0;
+ for(const cand of findLiveObjectsByOi(oi)){
+  const av4=safeNumber(cand.p,4)>>>0;
+  if(av4&&(av4===rootFixed||(rootLink&&av4===rootLink)))return cand;
+ }
+ if(enemyProvenance){
+  const rootKey=anchor.num+':'+anchor.creation_id;
+  for(const row of enemyProvenance.registry.rows.values()){
+   if(row.oi!==oi||!inTable(row)||(row.p.add(0x7c).readU16()&1))continue;
+   let cur=row,hops=0;
+   while(cur&&cur.parent_key&&++hops<=16){
+    if(cur.parent_key===rootKey)return row;
+    cur=enemyProvenance.registry.rows.get(cur.parent_key);
+   }
+  }
+ }
+ return null;
+}
+function captureRegularHitboxes(r){
+ if(CONFIG.role!=='host'||!r||r.spawn)return null;
+ const {root}=resolveRegularSourceRoot(r.id,r);
+ const anchor=(root&&inTable(root)&&!root.queued&&!(root.p.add(0x7c).readU16()&1))?root:r;
+ if(!anchor||!inTable(anchor))return null;
+ const hbMap=typeof regularHitboxesByRoot!=='undefined'&&regularHitboxesByRoot?regularHitboxesByRoot:{};
+ const hbOis=hbMap[String(anchor.oi)]||hbMap[String(r.oi)];
+ if(!Array.isArray(hbOis)||!hbOis.length)return null;
+ const out=[];
+ for(let i=0;i<hbOis.length&&out.length<4;i++){
+  const oi=hbOis[i];
+  const hb=findRegularCompanionByOi(anchor,r,oi);
+  if(!hb)continue;
+  try{
+   const p=hb.p;
+   const x=p.add(0x4c).readS32(),y=p.add(0x54).readS32();
+   if(x<-4096||x>CONFIG.width+4096||y<-4096||y>CONFIG.height+4096)continue;
+   let dir=0;
+   if(p.add(4).readU32()>=0xf0){const d=p.add(0xec).readS32();if(Number.isInteger(d)&&d>=0&&d<=31)dir=d;}
+   let anim=-1,frame=-1;
+   const aOff=p.add(0xb8).readU32(),size=p.add(4).readU32();
+   if(aOff>=0x130&&aOff+0x50<=size){
+    const a=p.add(aOff),ca=a.add(0x10).readS32(),cf=a.add(0x44).readS32();
+    if(Number.isInteger(ca)&&ca>=0&&ca<=4095)anim=ca;
+    if(Number.isInteger(cf)&&cf>=0&&cf<=65535)frame=cf;
+   }
+   const active=!getFlagBit(p,1);
+   let dmg=safeNumber(p,8),poise=safeNumber(p,15);
+   if(!Number.isFinite(dmg)||dmg<-100000||dmg>100000)dmg=0;
+   if(!Number.isFinite(poise)||poise<-100000||poise>100000)poise=0;
+   out.push({oi,x,y,dir,active,anim,frame,dmg,poise});
+  }catch(error){}
+ }
+ return out.length?out:null;
+}
+function syncRegularAvPos(rec,x,y){
+ if(!rec||!inTable(rec)||rec.queued)return;
+ const avMap=typeof regularAvPosByRoot!=='undefined'&&regularAvPosByRoot?regularAvPosByRoot:{};
+ const pair=avMap[String(rec.oi)];
+ if(!Array.isArray(pair)||pair.length!==2)return;
+ try{setWaveAV(rec.p,pair[0],x);setWaveAV(rec.p,pair[1],y);}catch(error){}
+}
+function applyRegularHitboxes(root,r,hitboxes,vis,fromPacket){
+ if(!Array.isArray(hitboxes)||!hitboxes.length)return;
+ for(const hb of hitboxes){
+  const rec=findRegularCompanionByOi(root,r,hb.oi);
+  if(!rec)continue;
+  try{
+   const p=rec.p;
+   position(p,hb.x,hb.y);
+   syncRegularAvPos(rec,hb.x,hb.y);
+   if(p.add(4).readU32()>=0xf0)p.add(0xec).writeS32(hb.dir);
+   if(hb.anim>=0&&hb.frame>=0&&(!vis||rec!==vis)){
+    const aOff=p.add(0xb8).readU32(),size=p.add(4).readU32();
+    if(aOff>=0x130&&aOff+0x50<=size){
+     const a=p.add(aOff),curAnim=a.add(0x10).readS32(),curDir=a.add(0x18).readS32(),curFrame=a.add(0x44).readS32();
+     if(curAnim!==hb.anim||curDir!==hb.dir||(fromPacket&&Math.abs(curFrame-hb.frame)>2)){
+      a.writeS32(hb.anim+1);a.add(4).writeS32(hb.dir+1);a.add(0x4c).writeS32(hb.frame+1);a.add(0xc).writeS32(0);
+      animate(p,0);
+      a.add(0x4c).writeS32(0);a.add(0xc).writeS32(0);
+     }
+    }
+   }
+   setFlagBit(p,1,!hb.active);
+   if(hb.active){
+    setFlagBit(p,17,false);
+    if(hb.dmg>0)setWaveAV(p,8,hb.dmg);
+    if(hb.poise>0)setWaveAV(p,15,hb.poise);
+   }
+   if(typeof flushActiveSprite==='function')flushActiveSprite(p);
+  }catch(error){}
+ }
+}
 function releaseRegularVisualPoses(){
  if(typeof regularVisualMirrored==='undefined')return;
  for(const vis of regularVisualMirrored.values())if(typeof releaseCompanionPose==='function')releaseCompanionPose(vis);
@@ -3339,14 +3445,22 @@ function stepClientRegularPoses(fromPacket=false){
   let liveHp=0;try{liveHp=combatHP(r);}catch(error){liveHp=0;}
   if(state.hp<=0||liveHp<=0)continue;
   position(r.p,state.x,state.y);
+  if(typeof flushActiveSprite==='function')flushActiveSprite(r.p);
   const {root}=resolveRegularSourceRoot(state.id,r);
   const dir=state.visual_pose?state.visual_pose.direction:(state.root_sync?state.root_sync.dir:null);
+  let vis=null;
   if(root&&inTable(root)&&!root.queued&&!(root.p.add(0x7c).readU16()&1)){
-   if(state.root_sync&&root!==r)position(root.p,state.root_sync.x,state.root_sync.y);
+   if(state.root_sync&&root!==r){
+    position(root.p,state.root_sync.x,state.root_sync.y);
+    syncRegularAvPos(root,state.root_sync.x,state.root_sync.y);
+   }else if(state.root_sync){
+    syncRegularAvPos(root,state.root_sync.x,state.root_sync.y);
+   }
    if(Number.isInteger(dir)&&root.p.add(4).readU32()>=0xf0)root.p.add(0xec).writeS32(dir);
    if(Number.isInteger(dir)&&r.p.add(4).readU32()>=0xf0)r.p.add(0xec).writeS32(dir);
+   if(typeof flushActiveSprite==='function')flushActiveSprite(root.p);
    if(state.visual_pose){
-    const vis=findRegularVisualCompanion(root,r);
+    vis=findRegularVisualCompanion(root,r);
     if(vis){
      try{applyRegularVisualPose(vis,state.visual_pose,fromPacket);activeVisKeys.add(vis.num+':'+vis.creation_id);}catch(error){}
     }
@@ -3363,6 +3477,9 @@ function stepClientRegularPoses(fromPacket=false){
      }
     }
    }
+   if(Array.isArray(state.reg_hitboxes))applyRegularHitboxes(root,r,state.reg_hitboxes,vis,fromPacket);
+  }else if(Array.isArray(state.reg_hitboxes)){
+   applyRegularHitboxes(r,r,state.reg_hitboxes,null,fromPacket);
   }
  }
  if(typeof regularVisualMirrored!=='undefined'){
@@ -3943,6 +4060,9 @@ function snapshot(){
   if(!r.spawn&&CONFIG.role==='host'&&typeof captureRegularRootSync==='function'){
    const rs=captureRegularRootSync(r);if(rs)row.root_sync=rs;
   }
+  if(!r.spawn&&CONFIG.role==='host'&&typeof captureRegularHitboxes==='function'){
+   const rhb=captureRegularHitboxes(r);if(rhb)row.reg_hitboxes=rhb;
+  }
   if(!r.spawn&&CONFIG.role==='host'&&typeof captureRegularVisualPose==='function'){
    const vp=captureRegularVisualPose(r);if(vp)row.visual_pose=vp;
   }
@@ -4035,7 +4155,8 @@ function snapshot(){
    model.orb_use=Math.round(Math.max(0,Math.min(1000,Number.isFinite(rawUse)?rawUse:0))*1000)/1000;
    if(typeof localLightOrbs!=='undefined')localLightOrbs.set(effectId,record(p));
   }
-  effects.push(model);if(isSkill){nativeMetrics.effect_skill_exported++;skillEffects.exported(oi);}if(effects.length>1024)throw new Error('live player-effect bound exceeded');
+  if(effects.length>=1024)return;
+  effects.push(model);if(isSkill){nativeMetrics.effect_skill_exported++;skillEffects.exported(oi);}
  }
  let usedOilScan=false;
  if(typeof oilEntryByOi==='function'){
@@ -4093,7 +4214,16 @@ function snapshot(){
   }catch(error){}
  }
  const healthBar=ptr(CONFIG.player_health_bar.addr);if(!valid(healthBar,CONFIG.player_health_bar))throw new Error('original player HP counter expired');
- const maxHp=healthBar.add(0x2ac).readS32();if(!Number.isInteger(maxHp)||maxHp<1||maxHp>10000000||healthBar.add(0x2d0).readDouble()!==maxHp)throw new Error('original maximum HP counter range differs');
+ let maxHp=healthBar.add(0x2ac).readS32();
+ if(!Number.isInteger(maxHp)||maxHp<1||maxHp>10000000||healthBar.add(0x2d0).readDouble()!==maxHp){
+  if(lastSnapshot&&lastSnapshot.character&&Number.isInteger(lastSnapshot.character.max_hp)&&lastSnapshot.character.max_hp>=1){
+   maxHp=lastSnapshot.character.max_hp;
+  }else if(Number.isInteger(maxHp)&&maxHp>=1&&maxHp<=10000000){
+   // Transient int/double update tick (e.g. ring swap or level-up).
+  }else{
+   throw new Error('original maximum HP counter range differs');
+  }
+ }
  if(targets){
   const liveRowIds=new Set(enemyRows.map(e=>e.id));
   const hasMarker=id=>typeof markerById!=='undefined'?markerById.has(id):Array.isArray(CONFIG.markers)&&CONFIG.markers.some(m=>m.id===id);
@@ -4131,20 +4261,34 @@ function snapshot(){
    }
   }
  }
- const attrs=g.range?g.range(63,6):Array.from({length:6},(_,i)=>g(63+i));
- const equip=g.range?[...g.range(24,9),...g.range(98,5)]:[...Array.from({length:9},(_,i)=>g(24+i)),...Array.from({length:5},(_,i)=>g(98+i))];
- const inv=g.range?g.range(1399,150,true):Array.from({length:150},(_,i)=>g(1399+i));
+ const clampInt=(v,lo,hi)=>{const n=Number.isFinite(v)?Math.trunc(v):lo;return n<lo?lo:n>hi?hi:n;};
+ const rawAttrs=g.range?g.range(63,6):Array.from({length:6},(_,i)=>g(63+i));
+ const attrs=rawAttrs.map(v=>clampInt(v,1,99));
+ const rawEquip=g.range?[...g.range(24,9),...g.range(98,5)]:[...Array.from({length:9},(_,i)=>g(24+i)),...Array.from({length:5},(_,i)=>g(98+i))];
+ const equip=rawEquip.map(v=>clampInt(v,0,65535));
+ const rawInv=g.range?g.range(1399,150,true):Array.from({length:150},(_,i)=>g(1399+i));
  if(CONFIG.role==='client'&&typeof saveGuard!=='undefined'&&saveGuard&&typeof saveGuard.ownGlobalValue==='function'){
-  inv[1450-1399]=saveGuard.ownGlobalValue(1450,inv[1450-1399]);
+  rawInv[1450-1399]=saveGuard.ownGlobalValue(1450,rawInv[1450-1399]);
  }
- const ist=g.range?g.range(1499,50,true):Array.from({length:50},(_,i)=>g(1499+i));
+ const inv=rawInv.map(v=>clampInt(v,0,65535));
+ const ist=(g.range?g.range(1499,50,true):Array.from({length:50},(_,i)=>g(1499+i))).map(v=>clampInt(v,0,65535));
+ const skillRewards=[351,353,354,355,356,357,358,362,363,364,365,366,367,368].map(i=>clampInt(g(i),0,65535));
+ const rawHp=originalPlayerHp(),safeHp=Number.isFinite(rawHp)?Math.max(-2147483648,Math.min(maxHp,rawHp)):Math.min(1,maxHp);
+ const rawMaxMp=g(4),safeMaxMp=Number.isFinite(rawMaxMp)?Math.max(0,Math.min(10000000,rawMaxMp)):0;
+ const rawMp=g(3),safeMp=Number.isFinite(rawMp)?Math.max(-100000,Math.min(safeMaxMp,rawMp)):0;
+ const rawCurrency=g(61),safeCurrency=Number.isFinite(rawCurrency)?Math.max(0,Math.min(2147483647,rawCurrency)):0;
+ const safeLevel=clampInt(g(62),1,589);
+ const safeWeapon=clampInt(g(34),0,65535),safeCategory=clampInt(g(6),0,65535);
+ let localPose=pose(visual);
+ try{RoleTrialCore.pose(localPose,CONFIG);snapshot._lastValidPose=localPose;}
+ catch(error){if(snapshot._lastValidPose)localPose={...snapshot._lastValidPose};else throw error;}
  const orbUses=(combatOpen&&typeof lightOrbSync!=='undefined')?lightOrbSync.exportPeerUses():[];
  return {schema:RoleTrialCore.SCHEMA,trial:CONFIG.trial,role:CONFIG.role,epoch:CONFIG.epoch,combat_generation:combatGeneration,sequence:localSequence++,resource:CONFIG.frame_resource,dat:CONFIG.dat_sha256,
   ...(CONFIG.frame_resource===9&&(CONFIG.sync_mode==='shared'||CONFIG.sync_mode==='coop')&&combatOpen&&saveGuard&&saveGuard.offerLowerLever()?{r9_lower_lever:true}:{}),
   ...(orbUses.length?{orb_uses:orbUses}:{}),
-  pose:pose(visual),character:{weapon:g(34),category:g(6),hp:originalPlayerHp(),max_hp:maxHp,mp:g(3),max_mp:g(4),level:g(62),currency:g(61),
+  pose:localPose,character:{weapon:safeWeapon,category:safeCategory,hp:safeHp,max_hp:maxHp,mp:safeMp,max_mp:safeMaxMp,level:safeLevel,currency:safeCurrency,
    attributes:attrs,equipment:equip,
-   skill_rewards:[351,353,354,355,356,357,358,362,363,364,365,366,367,368].map(g),inventory:inv,item_state:ist},
+   skill_rewards:skillRewards,inventory:inv,item_state:ist},
   enemies:enemyRows,effects,weapons,hits:pendingHits.map(h=>({...h})),ack:hostAttack?hostAttack.snapshot().ack:0,
   active_keys:targets?[...targets].sort():[],attacks:CONFIG.role==='host'?attackOutbox.map(a=>
    a.target.startsWith('dynamic:')&&(!targets||!targets.has(a.target))
@@ -4152,7 +4296,7 @@ function snapshot(){
   receipts:(CONFIG.role==='host'?hitReceipts:attackReceipts).map(r=>({...r})),target_pose:targetingPose,
   facts,
   bars:CONFIG.role==='host'&&CONFIG.boss_bars?readBars():null,casts:hostAttack?hostAttack.snapshot().casts:[],
-  absorption:absorption?absorption.snapshot():null};
+  absorption:(absorption&&combatOpen&&targets&&targets.size)?absorption.snapshot(targets):null};
 }
 function applyRendezvous(command){
  if(command.resource!==CONFIG.frame_resource){cleanup('encounter rendezvous');return;}
@@ -4293,7 +4437,9 @@ const birthHook=initSafe(()=>{
    const oi=p.add(0x12).readU16();
    if(captureEncounterCreation(p))return;
    if(CONFIG.enemy_attack_replay&&CONFIG.role==='client'&&targets&&oi===899&&!busy){
-    ownNativeAttack(record(p));cancelled=true;send({kind:'probe_error',role:CONFIG.role,error:'client created an enemy attack outside host authorization',group:rh.add(0xe0).readPointer().sub(program).toUInt32()});
+    const stray=record(p);ownNativeAttack(stray);retire(stray);
+    send({kind:'trial_client_stray_attack_suppressed',role:CONFIG.role,group:rh.add(0xe0).readPointer().sub(program).toUInt32()});
+    return;
    }
    if(CONFIG.enemy_attack_replay&&CONFIG.role==='client'&&oi===900&&CONFIG.npc_attack_child_groups.includes(rh.add(0xe0).readPointer().sub(program).toUInt32())&&selectedAttackParent()){
     ownNativeAttack(record(p));send({kind:'trial_enemy_attack_graphic_owned',role:CONFIG.role,slot:p.readS16(),generation:p.add(0x1a).readU16()});
@@ -4385,8 +4531,18 @@ const tickHook=initSafe(()=>Interceptor.attach(game.base.add(0x27a50),{onEnter()
   }
   if(encounterAdapter){
    encounterAdapter.poll();
-   const notes=pendingLiveOutcomes.splice(0);for(const command of notes)encounterAdapter.noteLive(command);
-   const commands=pendingEncounterCommands.splice(0);for(const command of commands)encounterAdapter.apply(command);
+   const notes=pendingLiveOutcomes.splice(0);
+   for(const command of notes){
+    try{encounterAdapter.noteLive(command);}
+    catch(encErr){send({kind:'native_encounter_command_skipped',role:CONFIG.role,phase:'noteLive',command_id:command&&command.command_id,error:String(encErr)});}
+   }
+   const commands=pendingEncounterCommands.splice(0);
+   for(const command of commands){
+    try{
+     const rec=encounterAdapter.apply(command);
+     if(CONFIG.role==='client'&&rec&&rec.outcome==='applied'&&rec.phase==='combat'&&typeof releaseCutsceneLock==='function')releaseCutsceneLock();
+    }catch(encErr){send({kind:'native_encounter_command_skipped',role:CONFIG.role,phase:'apply',command_id:command&&command.command_id,error:String(encErr)});}
+   }
    releaseIntroHold();
   }
   if(pendingRescuePrelude){const command=pendingRescuePrelude;pendingRescuePrelude=null;applyRescuePrelude(command);}
@@ -4399,7 +4555,9 @@ const tickHook=initSafe(()=>Interceptor.attach(game.base.add(0x27a50),{onEnter()
   if(CONFIG.role==='host'&&restAccepted)regularRestResetPending=true;
   if(hostAttack)hostAttack.step(peer);else activate();
   publishMaskJournal();
-  syncPeer();sampleRemoteLightOrbs();if(typeof stepClientNormalBossPoses==='function')stepClientNormalBossPoses(false,false);if(typeof stepClientEncounterBosses==='function')stepClientEncounterBosses(false);if(typeof stepClientRegularPoses==='function')stepClientRegularPoses(false);if(typeof stepHostRegularEnemies==='function')stepHostRegularEnemies();if(typeof stepHostWaveSpawners==='function')stepHostWaveSpawners();if(typeof stepHostNormalBosses==='function')stepHostNormalBosses();if(typeof stepBossPlayerDownPolicy==='function')stepBossPlayerDownPolicy();if(typeof stepBossAggro==='function')stepBossAggro();syncDeadCompanionPoses();observeOriginalPlayer();observeDeath();if(absorption&&combatOpen)absorption.step(peer);if(retiredNativeKeys.size>64&&loop%60===0)retiredNativeKeys.clear();const bossCadence=typeof hostBossUrgentCadence==='function'?hostBossUrgentCadence():{urgent:false,snapCap:3};const hasOrbUsePending=combatOpen&&lightOrbSync.exportPeerUses().length>0;const snapStep=Math.min((pendingHits.length>0||attackOutbox.length>0||hasOrbUsePending)?2:3,bossCadence.snapCap);if(!lastSnapshot||lastSnapshot.combat_generation!==combatGeneration||bossCadence.urgent||loop%snapStep===0){lastSnapshot=snapshot();RoleTrialCore.validate(lastSnapshot,CONFIG,CONFIG.role,peerEpoch);send({kind:'trial_state',state:lastSnapshot});}
+  try{syncPeer();}catch(syncErr){send({kind:'trial_sync_peer_warning',role:CONFIG.role,error:String(syncErr)});}
+  updateGuide();
+  sampleRemoteLightOrbs();if(typeof stepClientNormalBossPoses==='function')stepClientNormalBossPoses(false,false);if(typeof stepClientEncounterBosses==='function')stepClientEncounterBosses(false);if(typeof stepClientRegularPoses==='function')stepClientRegularPoses(false);if(typeof stepHostRegularEnemies==='function')stepHostRegularEnemies();if(typeof stepHostWaveSpawners==='function')stepHostWaveSpawners();if(typeof stepHostNormalBosses==='function')stepHostNormalBosses();if(typeof stepBossPlayerDownPolicy==='function')stepBossPlayerDownPolicy();if(typeof stepBossAggro==='function')stepBossAggro();syncDeadCompanionPoses();observeOriginalPlayer();observeDeath();if(absorption&&combatOpen)absorption.step(peer);if(retiredNativeKeys.size>64&&loop%60===0)retiredNativeKeys.clear();const bossCadence=typeof hostBossUrgentCadence==='function'?hostBossUrgentCadence():{urgent:false,snapCap:3};const hasOrbUsePending=combatOpen&&lightOrbSync.exportPeerUses().length>0;const snapStep=Math.min((pendingHits.length>0||attackOutbox.length>0||hasOrbUsePending)?2:3,bossCadence.snapCap);if(!lastSnapshot||lastSnapshot.combat_generation!==combatGeneration||bossCadence.urgent||loop%snapStep===0){try{const nextSnap=snapshot();RoleTrialCore.validate(nextSnap,CONFIG,CONFIG.role,peerEpoch);lastSnapshot=nextSnap;snapshot._validateFailures=0;send({kind:'trial_state',state:lastSnapshot});}catch(snapErr){snapshot._validateFailures=(snapshot._validateFailures||0)+1;send({kind:'trial_snapshot_skipped',role:CONFIG.role,consecutive:snapshot._validateFailures,error:String(snapErr)});if(snapshot._validateFailures>=10)throw snapErr;}}
   if(dualTarget&&loop%120===0)send({kind:'trial_targeting_state',role:CONFIG.role,...dualTarget.summary(),boss_aggro:bossAggro?bossAggro.summary():null});
   if(worldInterest&&loop%120===0)send({kind:'trial_interest_state',role:CONFIG.role,...worldInterest.summary()});
  }catch(error){send({kind:'probe_error',role:CONFIG.role,error:String(error),stack:error.stack||''});cancelled=true;try{cleanup('adapter error');}catch(e){send({kind:'cleanup_error',role:CONFIG.role,error:String(e)});}}

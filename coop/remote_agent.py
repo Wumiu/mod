@@ -26,6 +26,50 @@ MAX_MESSAGE = 8 * 1024 * 1024
 MAX_BUFFER = 12 * 1024 * 1024
 LOCAL_KINDS = {'attach', 'compile', 'load', 'rpc', 'unload', 'detach', 'status'}
 SESSION_ID = re.compile(r'[A-Za-z0-9_-]{1,128}')
+HEARTBEAT_INTERVAL = 8.0
+HEARTBEAT_TIMEOUT = 26.0
+SEND_TIMEOUT = 20.0
+
+
+def _configure_keepalive(stream):
+    """Enable OS TCP keepalive (and Windows 10s/3s probe intervals) so NAT/FRP
+    tunnels do not silently drop idle links and dead peers are detected promptly."""
+    try:
+        stream.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+    except OSError:
+        pass
+    raw = getattr(stream, '_socket', getattr(stream, 'sock', stream))
+    ioctl = getattr(raw, 'ioctl', None)
+    if ioctl is not None and hasattr(socket, 'SIO_KEEPALIVE_VALS'):
+        try:
+            ioctl(socket.SIO_KEEPALIVE_VALS, (1, 10000, 3000))
+        except OSError:
+            pass
+
+
+def _sendall_bounded(stream, payload, closed_event, timeout=SEND_TIMEOUT):
+    """Send all bytes over a short-poll-timeout socket without aborting on a
+    single 250ms WAN/FRP jitter spike. Respects closed_event and a total send
+    deadline so a wedged link still fails cleanly and triggers resume."""
+    if isinstance(stream, tunnel_tls.RoomStream) or not hasattr(stream, 'send'):
+        stream.sendall(payload)
+        return
+    view = memoryview(payload)
+    sent = 0
+    total = len(view)
+    deadline = time.monotonic() + timeout
+    while sent < total:
+        if closed_event is not None and closed_event.is_set():
+            raise RuntimeError('remote agent connection closed during send')
+        try:
+            n = stream.send(view[sent:])
+            if n <= 0:
+                raise ConnectionResetError('remote socket send returned 0')
+            sent += n
+        except socket.timeout:
+            if time.monotonic() >= deadline:
+                raise TimeoutError('remote socket send timed out')
+            continue
 
 
 def _data_out(data):
@@ -203,6 +247,7 @@ class RemoteAgentHost:
                 stream.sendall(encode(welcome))
                 stream.settimeout(.25)
                 stream.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                _configure_keepalive(stream)
                 self.socket = stream
                 self.reader = threading.Thread(target=self._read_loop, name='remote-agent-host', daemon=True)
                 self.reader.start()
@@ -220,14 +265,14 @@ class RemoteAgentHost:
                     continue
                 raise
 
-    def _send(self, message):
+    def _send(self, message, timeout=SEND_TIMEOUT):
         payload = encode(message)
         if len(payload) > MAX_MESSAGE:
             raise ValueError('remote agent message exceeds bound')
         with self.write_lock:
             if self.socket is None or self.closed.is_set():
                 raise RuntimeError('remote agent is not connected')
-            self.socket.sendall(payload)
+            _sendall_bounded(self.socket, payload, self.closed, timeout=timeout)
 
     def push_state(self, state):
         """Queue a non-blocking one-way state snapshot push (coalesces older unsent states)."""
@@ -305,14 +350,31 @@ class RemoteAgentHost:
 
     def _read_loop(self):
         error = None
+        last_rx = time.monotonic()
+        last_ping = last_rx
         try:
             while not self.closed.is_set():
                 try:
                     block = self.socket.recv(65536)
                     if not block:
                         raise RuntimeError('remote agent closed the connection')
+                    last_rx = time.monotonic()
                     self.incoming.extend(block)
                 except socket.timeout:
+                    now = time.monotonic()
+                    # Detect half-open WAN/FRP sockets via lightweight ping/pong.
+                    # Skip timeout while a long prepare() is running on the worker.
+                    with self.state_lock:
+                        has_pending = bool(self.pending)
+                    if not has_pending and now - last_rx >= HEARTBEAT_TIMEOUT:
+                        raise TimeoutError('remote agent heartbeat timed out')
+                    if now - last_rx >= HEARTBEAT_INTERVAL and now - last_ping >= HEARTBEAT_INTERVAL:
+                        last_ping = now
+                        try:
+                            self._send({'schema': PROTOCOL, 'kind': 'ping',
+                                        'session_id': self.session_id, 'agent_id': self.agent_id}, timeout=5.0)
+                        except (OSError, RuntimeError, TimeoutError):
+                            raise RuntimeError('remote agent heartbeat send failed')
                     continue
                 if len(self.incoming) > MAX_BUFFER:
                     raise ValueError('remote agent receive buffer exceeds bound')
@@ -347,6 +409,10 @@ class RemoteAgentHost:
                 or message.get('agent_id') != self.agent_id:
             raise ValueError('remote agent message identity differs')
         kind = message.get('kind')
+        if kind == 'pong':
+            if set(message) != {'schema', 'kind', 'session_id', 'agent_id'}:
+                raise ValueError('invalid remote agent pong')
+            return
         if kind == 'receipt':
             if set(message) != {'schema', 'kind', 'session_id', 'agent_id', 'command_id', 'receipt'}:
                 raise ValueError('invalid remote agent receipt envelope')
@@ -488,6 +554,7 @@ def worker_connect(host, port, join_code, build, timeout=8, resume_session_id=No
             raise ValueError('host resume session differs')
         stream.settimeout(.25)
         stream.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        _configure_keepalive(stream)
         return stream, welcome['session_id']
     except Exception:
         stream.close()
@@ -519,13 +586,13 @@ class RemoteAgentWorker:
             self.incoming = bytearray()
             self.closed.clear()
 
-    def _send(self, message):
+    def _send(self, message, timeout=SEND_TIMEOUT):
         payload = encode(message)
         if len(payload) > MAX_MESSAGE:
             raise ValueError('remote worker message exceeds bound')
         with self.write_lock:
             if not self.closed.is_set():
-                self.stream.sendall(payload)
+                _sendall_bounded(self.stream, payload, self.closed, timeout=timeout)
 
     def on_native(self, message, data=None):
         if isinstance(message, dict) and message.get('payload', {}).get('kind') == 'complete':
@@ -627,6 +694,18 @@ class RemoteAgentWorker:
                     line = bytes(self.incoming[:end])
                     del self.incoming[:end + 1]
                     request = decode(line, MAX_MESSAGE)
+                    if isinstance(request, dict) and request.get('kind') == 'ping':
+                        if (set(request) != {'schema', 'kind', 'session_id', 'agent_id'}
+                                or request.get('schema') != PROTOCOL
+                                or request.get('session_id') != self.session_id
+                                or request.get('agent_id') != 'client'):
+                            raise ValueError('invalid remote heartbeat ping')
+                        try:
+                            self._send({'schema': PROTOCOL, 'kind': 'pong',
+                                        'session_id': self.session_id, 'agent_id': 'client'}, timeout=5.0)
+                        except (OSError, RuntimeError, TimeoutError):
+                            break
+                        continue
                     if isinstance(request, dict) and request.get('kind') == 'state_push':
                         if (set(request) != {'schema', 'kind', 'session_id', 'agent_id', 'state'}
                                 or request.get('schema') != PROTOCOL
@@ -647,8 +726,9 @@ class RemoteAgentWorker:
                                                 'rejected', error=error)
                     try:
                         self._send({'schema': PROTOCOL, 'kind': 'receipt', 'session_id': self.session_id,
-                                    'agent_id': 'client', 'command_id': receipt['command_id'], 'receipt': receipt})
-                    except OSError:
+                                    'agent_id': 'client', 'command_id': receipt['command_id'], 'receipt': receipt},
+                                   timeout=30.0)
+                    except (OSError, RuntimeError, TimeoutError):
                         break
                 _flush_push()
                 if len(self.incoming) > MAX_MESSAGE:

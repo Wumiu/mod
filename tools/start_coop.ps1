@@ -1,9 +1,7 @@
-﻿# Opens manual controls only. No game is started or attached on opening.
-# Double-clicking a .ps1 does not run it under the default Windows policy.
-# Use Start-Coop.vbs (hidden, no terminal) or Start-Coop.cmd instead.
+﻿# Internal launcher bootstrap invoked by 启动联机.vbs (no terminal window).
 param([switch]$ClientMode, [switch]$HostMode, [switch]$SakuraMode)
 $ErrorActionPreference = 'Stop'
-$root = $PSScriptRoot
+$root = Split-Path -Parent $PSScriptRoot
 $logDir = Join-Path $root '_dev'
 $log = Join-Path $logDir 'launcher-start.log'
 try {
@@ -34,7 +32,7 @@ try {
         Add-Type -AssemblyName System.Windows.Forms
         $nl = [Environment]::NewLine
         [System.Windows.Forms.MessageBox]::Show(
-            ("启动器没有打开。" + $nl + $nl + $message + $nl + $nl + "日志：" + $log + $nl + $nl + "请把日志内容发给开发者。"),
+            ("启动器没有打开。" + $nl + $nl + $message + $nl + $nl + "日志：" + $log + $nl + $nl + "请双击 一键导出日志.bat 排查。"),
             'Blood Root 启动失败',
             [System.Windows.Forms.MessageBoxButtons]::OK,
             [System.Windows.Forms.MessageBoxIcon]::Error) | Out-Null

@@ -147,15 +147,15 @@ class PackagerAndLauncherSelfCheckTests(unittest.TestCase):
     def test_patch_packager_rejects_an_incomplete_checkout(self):
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / 'patch.zip'
-            with self.assertRaisesRegex(FileNotFoundError, 'Start-Coop.vbs'):
+            with self.assertRaisesRegex(FileNotFoundError, '启动联机.vbs'):
                 package_friend_bundle.build_patch_zip(output, root=tmp)
             self.assertFalse(output.exists())
 
     def test_patch_packager_excludes_game_binaries_and_saves(self):
         summary = package_friend_bundle.build_patch_zip(ROOT / '_dist' / 'dry.zip', root=ROOT, dry_run=True)
         paths = {row['path'] for row in summary['entries']}
-        self.assertIn('Start-Coop.vbs', paths)
-        self.assertIn('Start-CoopClient.vbs', paths)
+        self.assertIn('启动联机.vbs', paths)
+        self.assertIn('tools/start_coop.ps1', paths)
         self.assertIn('tools/coop_launcher.py', paths)
         self.assertIn('tools/invite_code.py', paths)
         self.assertIn('coop/remote_agent.py', paths)
@@ -199,7 +199,7 @@ class PackagerAndLauncherSelfCheckTests(unittest.TestCase):
         # --auto-shared and connecting status text
         cmd = model.build_trial_command('py', 10, 20, 'out', 0, auto_shared=True)
         self.assertIn('--auto-shared', cmd)
-        self.assertIn('25', model.remote_client_status_text({'state': 'connecting'}, running=True))
+        self.assertIn('45', model.remote_client_status_text({'state': 'connecting'}, running=True))
 
     def test_coop_launcher_three_modes_self_check_hidden_and_safe(self):
         modes = [

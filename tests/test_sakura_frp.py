@@ -75,7 +75,7 @@ class SakuraTests(unittest.TestCase):
             build_patch_zip(path, frp_endpoint='example.org:17318')
             with zipfile.ZipFile(path) as archive:
                 self.assertEqual(archive.read('SakuraFRP.txt').strip(),b'example.org:17318')
-                for name in ('Start-SakuraHost.vbs','coop/tunnel_tls.py','tools/frp_tunnel.py'):
+                for name in ('启动联机.vbs','tools/start_coop.ps1','coop/tunnel_tls.py','tools/frp_tunnel.py'):
                     self.assertIn(name,archive.namelist())
                 self.assertFalse(any(n.startswith(('_mod_state/', '_dev/')) for n in archive.namelist()))
             with self.assertRaises(ValueError):
