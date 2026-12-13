@@ -17,6 +17,7 @@ import threading
 import time
 
 from .link import encode, decode
+from . import tunnel_tls
 from .local_agent import LocalAgent, command as agent_command
 
 
@@ -51,7 +52,20 @@ def _data_in(data):
 
 def _hello_read(stream):
     incoming = bytearray()
+    deadline = time.monotonic() + 8
     while len(incoming) <= 65536:
+        if isinstance(stream, tunnel_tls.RoomStream):
+            if time.monotonic() >= deadline:
+                raise socket.timeout('FRP handshake timed out')
+            # SSLSocket does not implement MSG_PEEK. Only consume the hello,
+            # leaving a coalesced first command in the TLS read buffer.
+            byte = stream.recv(1)
+            if not byte:
+                raise ValueError('remote peer closed during handshake')
+            if byte == b'\n':
+                return decode(bytes(incoming), 65536)
+            incoming.extend(byte)
+            continue
         # The first command can arrive in the same TCP packet as the welcome.
         block = stream.recv(16384, socket.MSG_PEEK)
         if not block:
@@ -72,7 +86,7 @@ class RemoteAgentHost:
     """Coordinator-side connection to one authenticated remote LocalAgent."""
 
     def __init__(self, listen, port, join_code, session_id, build,
-                 on_message=None, on_detached=None):
+                 on_message=None, on_detached=None, *, tls_context=None):
         if not isinstance(join_code, str) or not 8 <= len(join_code) <= 256:
             raise ValueError('remote join code must be 8..256 characters')
         if not isinstance(session_id, str) or not SESSION_ID.fullmatch(session_id):
@@ -82,8 +96,12 @@ class RemoteAgentHost:
         self.session_id, self.agent_id, self.build = session_id, 'client', dict(build)
         self.join_code = join_code
         self.on_message, self.on_detached = on_message, on_detached
+        self.tls_context = tls_context
         self.listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        self.listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        if hasattr(socket, 'SO_EXCLUSIVEADDRUSE') and tls_context is not None:
+            self.listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        else:
+            self.listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.listener.bind((listen, port))
         self.listener.listen(1)
         self.address = self.listener.getsockname()
@@ -154,7 +172,9 @@ class RemoteAgentHost:
                     raise TimeoutError('remote agent accept timed out')
                 continue
             try:
-                stream.settimeout(8)
+                stream.settimeout(max(.1, min(8, deadline - time.monotonic())))
+                if self.tls_context is not None:
+                    stream = tunnel_tls.RoomStream(self.tls_context.wrap_socket(stream, server_side=True))
                 hello = _hello_read(stream)
                 if not isinstance(hello, dict):
                     raise ValueError('invalid remote agent handshake')
@@ -433,7 +453,7 @@ class RemoteScript:
         return self.host.request('unload')
 
 
-def worker_connect(host, port, join_code, build, timeout=8, resume_session_id=None):
+def worker_connect(host, port, join_code, build, timeout=8, resume_session_id=None, *, tls_pin=None):
     if not isinstance(join_code, str) or not 8 <= len(join_code) <= 256:
         raise ValueError('remote join code must be 8..256 characters')
     if resume_session_id is not None and (not isinstance(resume_session_id, str)
@@ -441,6 +461,8 @@ def worker_connect(host, port, join_code, build, timeout=8, resume_session_id=No
         raise ValueError('invalid resume session id')
     stream = socket.create_connection((host, port), timeout=timeout)
     try:
+        if tls_pin is not None:
+            stream = tunnel_tls.connect(stream, tls_pin)
         hello = {'kind': 'hello', 'protocol': PROTOCOL, 'agent_id': 'client',
                  'build': dict(build), 'join_code': join_code}
         if resume_session_id is not None:

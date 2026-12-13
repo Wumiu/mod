@@ -95,7 +95,7 @@ def persistence_options(coop_slot='1', root=None, original_save=None):
 
 def build_trial_command(python, host_pid, client_pid, folder, seconds, max_targets=0, flags=None,
                         persistence=None, remote=None, checkpoint_minutes=10, sync_mode='guest',
-                        auto_shared=False, coop_save=None, enemy_hp_scale=2):
+                        auto_shared=False, coop_save=None, enemy_hp_scale=2, frp=False):
     flags = flags or {}
     validate_options(seconds, max_targets, flags)
     if sync_mode not in ('guest', 'shared', 'coop'):
@@ -106,6 +106,8 @@ def build_trial_command(python, host_pid, client_pid, folder, seconds, max_targe
         raise ValueError('自动存档间隔必须为 1 至 60 分钟。')
     if type(host_pid) is not int or host_pid < 1 or (remote is None and (type(client_pid) is not int or client_pid < 1)):
         raise ValueError('未找到对应的游戏窗口。')
+    if frp and (not isinstance(remote, dict) or remote.get('listen') != '127.0.0.1'):
+        raise ValueError('Sakura FRP 房间应监听 127.0.0.1。')
     if remote is not None:
         if not isinstance(remote, dict) or set(remote) != {'listen', 'port', 'join_code'}:
             raise ValueError('远程主机参数不完整。')
@@ -125,7 +127,8 @@ def build_trial_command(python, host_pid, client_pid, folder, seconds, max_targe
         command += ['--client-pid', str(client_pid)]
     else:
         command += ['--remote-client', '--remote-listen', remote['listen'],
-                    '--remote-port', str(remote['port']), '--remote-join-code=' + join_code]
+                    '--remote-port', str(remote['port'])]
+        command += ['--frp-tls'] if frp else ['--remote-join-code=' + join_code]
     for name, flag in (('allow_death', '--allow-death'), ('absorption_proof', '--absorption-proof'),
                        ('client_npc_attacks', '--client-npc-attacks'),
                        ('enemy_lifecycle', '--enemy-lifecycle'),
@@ -618,7 +621,7 @@ def new_remote_client_folder(root=None):
 
 
 def build_remote_client_command(python_executable, pid, host, port, join_code,
-                                stop_file, output_dir, reconnect_seconds=30.0, root=ROOT):
+                                stop_file, output_dir, reconnect_seconds=30.0, root=ROOT, tls_pin=None):
     from tools import invite_code
     clean_host, clean_port = invite_code.parse_endpoint(host, default_port=int(port))
     code = str(join_code).strip()
@@ -628,12 +631,16 @@ def build_remote_client_command(python_executable, pid, host, port, join_code,
     if client_pid <= 0:
         raise ValueError('客机游戏窗口 PID 无效。')
     script = Path(root) / 'tools' / 'remote_role_agent.py'
+    if tls_pin is not None:
+        from coop.tunnel_tls import PIN
+        if not PIN.fullmatch(tls_pin):
+            raise ValueError('请重新粘贴完整的 BR2 邀请码。')
     return [
         str(python_executable), '-B', '-u', str(script),
         '--pid', str(client_pid),
         '--host', clean_host,
         '--port', str(clean_port),
-        '--join-code=' + code,
+        *(['--tls-pin', tls_pin] if tls_pin is not None else ['--join-code=' + code]),
         '--reconnect-seconds', str(float(reconnect_seconds)),
         '--stop-file', str(Path(stop_file)),
         '--output', str(Path(output_dir)),
@@ -663,7 +670,9 @@ def remote_client_status_text(status, running=True):
         return '正在等待房主开启房间并建立连接（最多自动重试 25 秒）…'
     if state == 'connected':
         note = '（已自动无感重连）' if status.get('resumed') else ''
-        return '已连接房主%s！请保持实际地图画面，切图与战斗同步已生效。' % note
+        return '已连接房主%s。请保持在地图内，等待双方角色出现。' % note
+    if state == 'connection_failed':
+        return '未能连接房主。' + str(status.get('error', ''))
     if state == 'reconnecting':
         return '网络波动断开，正在自动重连房主（保留当前地图与角色状态）…'
     if state == 'stopped':
@@ -691,6 +700,8 @@ def remote_client_cleanup_verdict(output_dir, log_path=None, child_running=False
         return {'state': 'not_attached', 'message': '连接在接入游戏前结束，可检查地址/端口/加入码后重试。', 'detail': detail}
     state = status.get('state')
     cleanup = status.get('cleanup') or {}
+    if state == 'connection_failed':
+        return {'state': 'not_attached', 'detail': status.get('error', ''), 'message': '未能连接房主。'}
     if state == 'stopped' and cleanup.get('clean') is True:
         return {'state': 'clean', 'message': '客机清理已确认，可以随时重新连接。'}
     if state == 'error_cleaned' and cleanup.get('clean') is True:

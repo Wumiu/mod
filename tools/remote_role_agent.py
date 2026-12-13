@@ -6,6 +6,7 @@ accepts no host filesystem paths; preparation output stays on this computer.
 """
 import argparse
 import json
+import os
 from pathlib import Path
 import sys
 import threading
@@ -59,12 +60,16 @@ def main():
     parser.add_argument('--pid', required=True, type=int)
     parser.add_argument('--host', required=True)
     parser.add_argument('--port', type=int, default=18773)
-    parser.add_argument('--join-code', required=True)
+    auth = parser.add_mutually_exclusive_group(required=True)
+    auth.add_argument('--join-code')
+    auth.add_argument('--tls-pin')
     parser.add_argument('--connect-timeout', type=float, default=25.0)
     parser.add_argument('--reconnect-seconds', type=float, default=30.0)
     parser.add_argument('--stop-file', type=Path)
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
+    if args.tls_pin is not None:
+        args.join_code = os.environ.pop('BR_COOP_ROOM_CODE', '')
     if not 1 <= args.port <= 65535:
         parser.error('invalid remote agent port')
     if not 8 <= len(args.join_code) <= 256:
@@ -75,9 +80,11 @@ def main():
     worker = None
     error = None
     folder = args.output.resolve() if args.output is not None else None
+    created_here = False
     try:
         if folder is not None:
             folder.mkdir(parents=True, exist_ok=False)
+            created_here = True
             write_status(folder / 'client-status.json', state='connecting', pid=args.pid,
                          host=args.host, port=args.port)
         connect_deadline = time.monotonic() + max(0.0, float(args.connect_timeout))
@@ -93,17 +100,22 @@ def main():
                     args.host, args.port, args.join_code,
                     {'exe': EXE_SHA256, 'dat': DAT_SHA256},
                     timeout=min(5.0, max(1.0, connect_deadline - time.monotonic() + 1.0)),
+                    tls_pin=args.tls_pin,
                 )
                 break
             except ValueError as auth_err:
                 msg = str(auth_err)
-                if 'wrong_code' in msg or 'incompatible_build' in msg:
+                if 'wrong_code' in msg:
+                    raise ValueError('加入码不匹配，请粘贴房主本次开房生成的完整邀请码。') from auth_err
+                if 'incompatible_build' in msg:
+                    raise ValueError('游戏或联机协议版本不同，请确认两端使用同版本游戏和补丁。') from auth_err
+                if '房间指纹' in msg:
                     raise
                 last_dial_error = msg
             except (OSError, TimeoutError) as net_err:
                 last_dial_error = str(net_err)
             if time.monotonic() >= connect_deadline:
-                raise RuntimeError('连接房主超时（请确认房主已点击“启动联机”且防火墙/FRP端口已放行）：' + str(last_dial_error or 'timeout'))
+                raise RuntimeError('连接房主超时。请确认房主已启动联机，并在房主电脑核对 TCP 隧道和本地端口。' + str(last_dial_error or 'timeout'))
             time.sleep(0.35)
         if folder is None:
             folder = ROOT / '_dev' / 'remote-agent' / session_id
@@ -220,6 +232,7 @@ def main():
                         {'exe': EXE_SHA256, 'dat': DAT_SHA256},
                         timeout=min(4.0, max(0.5, deadline - time.monotonic())),
                         resume_session_id=session_id,
+                        tls_pin=args.tls_pin,
                     )
                     stream = new_stream
                     worker.rebind_stream(new_stream)
@@ -239,6 +252,8 @@ def main():
         print(json.dumps({'kind': 'remote_client_stopped', 'cleanup': cleanup}), flush=True)
     except Exception as caught:
         error = str(caught)
+        if worker is None and created_here:
+            write_status(folder / 'client-status.json', state='connection_failed', error=error)
         if worker is not None:
             try:
                 cleanup = worker.safe_cleanup()

@@ -9,16 +9,20 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import sys
 import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
+if __package__ in (None, ''):
+    sys.path.insert(0, str(ROOT))
 
 ROOT_FILES = (
     'Start-Coop.vbs',
     'Start-Coop.cmd',
     'Start-Coop.ps1',
     'Start-CoopClient.vbs',
+    'Start-SakuraHost.vbs',
     'Start-CoopClient.ps1',
     'requirements-friend.txt',
     '朋友测试说明.txt',
@@ -26,6 +30,9 @@ ROOT_FILES = (
 )
 REQUIRED_RUNTIME = (
     'coop/remote_agent.py',
+    'coop/tunnel_tls.py',
+    'tools/frp_tunnel.py',
+    'tools/invite_code.py',
     'tools/coop_launcher.py',
     'tools/launch_sandboxed_game.py',
     'tools/native_role_trial.js',
@@ -82,8 +89,12 @@ def collect_entries(root=ROOT):
     return entries
 
 
-def build_patch_zip(output_path, root=ROOT, dry_run=False):
+def build_patch_zip(output_path, root=ROOT, dry_run=False, frp_endpoint=None):
     entries = collect_entries(root=root)
+    preset = None
+    if frp_endpoint is not None:
+        from tools.frp_tunnel import public_address
+        preset = (public_address(frp_endpoint) + '\n').encode('ascii')
     def build_manifest(archive=None):
         manifest = []
         for rel, path in entries:
@@ -91,6 +102,10 @@ def build_patch_zip(output_path, root=ROOT, dry_run=False):
             if archive is not None:
                 archive.writestr(rel, raw)
             manifest.append({'path': rel, 'size': len(raw), 'sha256': hashlib.sha256(raw).hexdigest()})
+        if preset is not None:
+            if archive is not None:
+                archive.writestr('SakuraFRP.txt', preset)
+            manifest.append({'path': 'SakuraFRP.txt', 'size': len(preset), 'sha256': hashlib.sha256(preset).hexdigest()})
         return manifest
 
     if dry_run:
@@ -116,8 +131,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, default=ROOT / '_dist' / 'BloodRoot-Coop-ModPatch.zip')
     parser.add_argument('--dry-run', action='store_true')
+    parser.add_argument('--frp-endpoint', help='Optional public host:port for this private friend bundle only')
     args = parser.parse_args()
-    summary = build_patch_zip(args.output, root=ROOT, dry_run=args.dry_run)
+    summary = build_patch_zip(args.output, root=ROOT, dry_run=args.dry_run, frp_endpoint=args.frp_endpoint)
     print(json.dumps({
         'ok': True,
         'dry_run': args.dry_run,

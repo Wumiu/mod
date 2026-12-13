@@ -13,6 +13,7 @@ from pathlib import Path
 import secrets
 import subprocess
 import sys
+import threading
 import time
 import tkinter as tk
 from tkinter import messagebox, ttk
@@ -22,6 +23,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from coop import coop_save
 from tools import entry_gate
+from tools import frp_tunnel
 from tools import invite_code
 from tools import save_sandbox as sandbox
 from tools import trial_launcher_model as model
@@ -53,7 +55,7 @@ def processes():
 
 
 class Launcher:
-    def __init__(self, window, self_check=False, initial_mode='local'):
+    def __init__(self, window, self_check=False, initial_mode='local', sakura=False):
         self.window = window
         self.self_check = self_check
         self.child = None
@@ -75,6 +77,11 @@ class Launcher:
         self.remote_port = tk.StringVar(value='18773')
         self.join_code = tk.StringVar(value=secrets.token_urlsafe(16))
         self.public_endpoint = tk.StringVar(value='')
+        self.use_frp = tk.BooleanVar(value=False)
+        self.tunnel_hint = tk.StringVar()
+        self.room_pin = None
+        self.client_pin = None
+        self.checking_tunnel = False
         self.invite_preview = tk.StringVar(value='')
         self.client_target_host = tk.StringVar(value='')
         self.client_target_port = tk.StringVar(value='18773')
@@ -94,6 +101,14 @@ class Launcher:
         self._prefs_loading = False
         if not self.self_check:
             self._load_prefs()
+        if sakura:
+            self.use_frp.set(True)
+        preset = ROOT / 'SakuraFRP.txt'
+        if not self.public_endpoint.get() and preset.is_file():
+            try:
+                self.public_endpoint.set(frp_tunnel.public_address(preset.read_text(encoding='utf-8-sig')))
+            except (OSError, ValueError):
+                pass
         self._sync_coop_load_mode()
 
         self.pending_launches = {}
@@ -151,21 +166,36 @@ class Launcher:
         self.net_container = ttk.Frame(panel)
         self.net_container.grid(row=3, column=0, columnspan=4, sticky='ew', pady=(4, 2))
 
-        self.host_net_frame = ttk.LabelFrame(self.net_container, text='远程开房设置（支持局域网 / Radmin / Tailscale / ZeroTier / FRP穿透）', padding=(8, 6))
+        self.host_net_frame = ttk.LabelFrame(self.net_container, text='远程开房', padding=(8, 6))
         host_row1 = ttk.Frame(self.host_net_frame)
         host_row1.pack(fill='x', pady=(0, 4))
-        ttk.Label(host_row1, text='本机/组网IP').pack(side='left')
+        self.direct_radio = ttk.Radiobutton(host_row1, text='局域网或组网', variable=self.use_frp,
+                                            value=False, command=self._change_host_route)
+        self.direct_radio.pack(side='left', padx=(0, 12))
+        self.frp_radio = ttk.Radiobutton(host_row1, text='Sakura FRP（TCP）', variable=self.use_frp,
+                                         value=True, command=self._change_host_route)
+        self.frp_radio.pack(side='left', padx=(0, 18))
+        ttk.Label(host_row1, text='本地端口').pack(side='left')
+        self.remote_port_entry = ttk.Entry(host_row1, textvariable=self.remote_port, width=7)
+        self.remote_port_entry.pack(side='left', padx=(4, 8))
+        self.route_frame = ttk.Frame(self.host_net_frame)
+        self.route_frame.pack(fill='x', pady=(0, 4))
+        self.direct_row = ttk.Frame(self.route_frame)
+        ttk.Label(self.direct_row, text='本机或组网 IP').pack(side='left')
         self.host_ip_picker = ttk.Combobox(
-            host_row1, textvariable=self.selected_ip_label, values=list(self._ip_label_to_ip),
+            self.direct_row, textvariable=self.selected_ip_label, values=list(self._ip_label_to_ip),
             state='readonly', width=25)
         self.host_ip_picker.pack(side='left', padx=(4, 8))
         self.host_ip_picker.bind('<<ComboboxSelected>>', lambda _e: self.update_invite_preview())
-        ttk.Label(host_row1, text='监听端口').pack(side='left')
-        self.remote_port_entry = ttk.Entry(host_row1, textvariable=self.remote_port, width=6)
-        self.remote_port_entry.pack(side='left', padx=(4, 8))
-        ttk.Label(host_row1, text='穿透/公网地址(可选)').pack(side='left')
-        self.public_endpoint_entry = ttk.Entry(host_row1, textvariable=self.public_endpoint, width=18)
-        self.public_endpoint_entry.pack(side='left', padx=(4, 0))
+        self.frp_row = ttk.Frame(self.route_frame)
+        ttk.Label(self.frp_row, text='隧道公网地址').pack(side='left')
+        self.public_endpoint_entry = ttk.Entry(self.frp_row, textvariable=self.public_endpoint, width=27)
+        self.public_endpoint_entry.pack(side='left', padx=(4, 8))
+        self.paste_tunnel_button = ttk.Button(self.frp_row, text='粘贴隧道', command=self.paste_tunnel)
+        self.paste_tunnel_button.pack(side='left', padx=(0, 6))
+        self.check_tunnel_button = ttk.Button(self.frp_row, text='测试隧道', command=self.test_tunnel)
+        self.check_tunnel_button.pack(side='left')
+        ttk.Label(self.host_net_frame, textvariable=self.tunnel_hint, wraplength=600).pack(anchor='w', pady=(0, 4))
 
         host_row2 = ttk.Frame(self.host_net_frame)
         host_row2.pack(fill='x')
@@ -177,7 +207,7 @@ class Launcher:
         self.refresh_code_button = ttk.Button(host_row2, text='换加入码', command=self.regenerate_join_code)
         self.refresh_code_button.pack(side='left')
 
-        self.client_net_frame = ttk.LabelFrame(self.net_container, text='远程加入朋友房间（复制房主发来的 BR1:... 邀请码后点“粘贴邀请码”）', padding=(8, 6))
+        self.client_net_frame = ttk.LabelFrame(self.net_container, text='加入朋友房间 · 粘贴完整 BR2 隧道邀请码或 BR1 局域网邀请码', padding=(8, 6))
         client_row = ttk.Frame(self.client_net_frame)
         client_row.pack(fill='x')
         self.paste_invite_button = ttk.Button(client_row, text='粘贴邀请码', command=self.paste_invite)
@@ -189,14 +219,14 @@ class Launcher:
         self.client_port_entry = ttk.Entry(client_row, textvariable=self.client_target_port, width=6)
         self.client_port_entry.pack(side='left', padx=(4, 8))
         ttk.Label(client_row, text='加入码').pack(side='left')
-        self.client_code_entry = ttk.Entry(client_row, textvariable=self.client_join_code, width=20)
+        self.client_code_entry = ttk.Entry(client_row, textvariable=self.client_join_code, width=20, show='*')
         self.client_code_entry.pack(side='left', padx=(4, 0))
 
-        for var in (self.remote_port, self.join_code, self.public_endpoint):
+        for var in (self.remote_port, self.join_code, self.public_endpoint, self.use_frp):
             var.trace_add('write', lambda *_args: (self.update_invite_preview(), self._save_prefs()))
         for var in (self.net_mode, self.coop_slot, self.coop_client_mode,
                     self.double_enemy_hp, self.restore_host_coop,
-                    self.client_target_host, self.client_target_port, self.client_join_code):
+                    self.client_target_port):
             var.trace_add('write', lambda *_args: self._save_prefs())
 
         # Row 4: Coop Save Slot, Enemy HP x2 & Backup Recovery
@@ -279,6 +309,7 @@ class Launcher:
         if not self_check:
             self.refresh_local_ips()
         self.update_invite_preview()
+        self._show_host_route()
         self._apply_mode_layout()
         window.update_idletasks()
         self.required_size = (window.winfo_reqwidth(), window.winfo_reqheight())
@@ -289,6 +320,8 @@ class Launcher:
             self.refresh_sandbox_summary()
             window.after(160, self.poll)
             self.show_gate()
+            if initial_mode in ('remote_host', 'remote_client'):
+                self.on_net_mode_changed()
 
     def refresh_local_ips(self):
         rows = invite_code.detect_local_addresses()
@@ -298,15 +331,70 @@ class Launcher:
         self.selected_ip_label.set(first_label)
         self.update_invite_preview()
 
+    def _show_host_route(self):
+        self.direct_row.pack_forget()
+        self.frp_row.pack_forget()
+        (self.frp_row if self.use_frp.get() else self.direct_row).pack(fill='x')
+        self.update_invite_preview()
+
+    def _change_host_route(self):
+        self._show_host_route()
+        self.on_net_mode_changed()
+
+    def paste_tunnel(self):
+        try:
+            address = frp_tunnel.extract_address(self.window.clipboard_get())
+        except (ValueError, tk.TclError) as exc:
+            self.status.set(str(exc) if isinstance(exc, ValueError) else '请先复制隧道的公网地址。')
+            return
+        self.public_endpoint.set(address)
+        self.status.set('已填入公网地址。确认本地端口与 Sakura 的 TCP 隧道一致后，可点击“测试隧道”。')
+
+    def test_tunnel(self):
+        if self.child is not None or self.checking_tunnel:
+            return
+        try:
+            port = frp_tunnel.local_port(self.remote_port.get())
+            endpoint = frp_tunnel.public_address(self.public_endpoint.get())
+        except ValueError as exc:
+            self.status.set(str(exc))
+            return
+        self.checking_tunnel = True
+        self._set_idle_controls(False)
+        self.status.set('正在验证公网入口能否双向转发回本机，请稍候…')
+        result = []
+
+        def check():
+            try:
+                result.append(frp_tunnel.check_tunnel(port, endpoint))
+            except Exception as exc:
+                result.append(str(exc))
+
+        def finish():
+            if not result:
+                self.window.after(100, finish)
+                return
+            self.checking_tunnel = False
+            self._set_idle_controls(True)
+            self.status.set(result[0])
+
+        threading.Thread(target=check, name='coop-tunnel-check', daemon=True).start()
+        self.window.after(100, finish)
+
     def update_invite_preview(self):
         try:
-            pub = self.public_endpoint.get().strip()
             base_ip = self._ip_label_to_ip.get(self.selected_ip_label.get(), '127.0.0.1')
-            port = int(self.remote_port.get().strip() or '18773')
-            endpoint = pub if pub else base_ip
-            token = invite_code.format_invite(endpoint, port, self.join_code.get().strip())
+            port = frp_tunnel.local_port(self.remote_port.get())
+            if self.use_frp.get():
+                endpoint = frp_tunnel.public_address(self.public_endpoint.get())
+                self.tunnel_hint.set(f'朋友连接 {endpoint}  →  本机 127.0.0.1:{port}    启动联机后生成 BR2 邀请码')
+                token = invite_code.format_tunnel_invite(endpoint, self.join_code.get(), self.room_pin) if self.room_pin else ''
+            else:
+                self.tunnel_hint.set('请使用双方都能访问的局域网或组网地址。')
+                token = invite_code.format_invite(base_ip, port, self.join_code.get().strip())
             self.invite_preview.set(token)
-        except Exception:
+        except ValueError as exc:
+            self.tunnel_hint.set(str(exc))
             self.invite_preview.set('')
 
     def regenerate_join_code(self):
@@ -325,7 +413,13 @@ class Launcher:
         self.window.clipboard_clear()
         self.window.clipboard_append(token)
         self.window.update_idletasks()
-        self.status.set('已复制邀请码到剪贴板：%s（直接发给朋友粘贴即可）。' % token)
+        self.status.set('已复制完整邀请码。请私下发给朋友，不要发送 Sakura 访问密钥。')
+
+    def _fill_invite(self, parsed):
+        self.client_pin = parsed.get('tls_pin')
+        self.client_target_host.set(parsed['host'])
+        self.client_target_port.set(str(parsed['port']))
+        self.client_join_code.set(parsed['join_code'])
 
     def paste_invite(self):
         if self.child is not None:
@@ -333,14 +427,12 @@ class Launcher:
         try:
             clip = self.window.clipboard_get()
         except tk.TclError:
-            self.status.set('剪贴板为空，请先复制房主发来的 BR1:... 邀请码。')
+            self.status.set('剪贴板为空，请先复制房主的完整邀请码。')
             return
         try:
             parsed = invite_code.parse_invite(clip)
-            self.client_target_host.set(parsed['host'])
-            self.client_target_port.set(str(parsed['port']))
-            self.client_join_code.set(parsed['join_code'])
-            self.status.set('已自动填入邀请码：房主 %s:%s。启动客机游戏进入地图后点击“连接房主”。'
+            self._fill_invite(parsed)
+            self.status.set('已填入房主地址 %s:%s。启动客机进入地图后点“连接房主”。'
                             % (parsed['host'], parsed['port']))
         except ValueError as error:
             self.status.set(str(error))
@@ -391,7 +483,8 @@ class Launcher:
         self._apply_mode_layout()
         self.refresh_sandbox_summary()
         if mode == 'remote_host':
-            self.status.set('房主模式：点“启动主机”读档进地图 → 点“复制邀请码”发给朋友 → 点“启动联机”。')
+            self.status.set('先启动 Sakura TCP 隧道，测试通过后点“启动主机”进入地图，再点“启动联机”并复制邀请码。'
+                            if self.use_frp.get() else '启动主机进入地图，启动联机后复制邀请码发给朋友。')
         elif mode == 'remote_client':
             self.status.set('客机模式：点“粘贴邀请码” → 点“启动客机”读档进地图 → 点“连接房主”。')
         else:
@@ -467,8 +560,11 @@ class Launcher:
         self.host_ip_picker.configure(state='readonly' if (enabled and mode == 'remote_host') else 'disabled')
         self.remote_port_entry.configure(state='normal' if (enabled and mode == 'remote_host') else 'disabled')
         self.public_endpoint_entry.configure(state='normal' if (enabled and mode == 'remote_host') else 'disabled')
-        self.copy_invite_button.configure(state='normal' if mode == 'remote_host' else 'disabled')
-        self.refresh_code_button.configure(state='normal' if (enabled and mode == 'remote_host') else 'disabled')
+        for control in (self.direct_radio, self.frp_radio, self.paste_tunnel_button, self.check_tunnel_button):
+            control.configure(state='normal' if enabled and mode == 'remote_host' else 'disabled')
+        can_copy = mode == 'remote_host' and (not self.use_frp.get() or self.room_pin is not None)
+        self.copy_invite_button.configure(state='normal' if can_copy else 'disabled')
+        self.refresh_code_button.configure(state='normal' if (enabled and mode == 'remote_host' and not self.use_frp.get()) else 'disabled')
 
         client_remote_state = 'normal' if (enabled and mode == 'remote_client') else 'disabled'
         self.paste_invite_button.configure(state=client_remote_state)
@@ -518,16 +614,11 @@ class Launcher:
                 self.restore_host_coop.set(True)
             if isinstance(data.get('remote_port'), str) and data['remote_port'].isdigit():
                 self.remote_port.set(data['remote_port'])
-            if isinstance(data.get('join_code'), str) and 8 <= len(data['join_code']) <= 256:
-                self.join_code.set(data['join_code'])
+            self.use_frp.set(data.get('use_frp', bool(data.get('public_endpoint'))) is True)
             if isinstance(data.get('public_endpoint'), str):
                 self.public_endpoint.set(data['public_endpoint'])
-            if isinstance(data.get('client_target_host'), str):
-                self.client_target_host.set(data['client_target_host'])
             if isinstance(data.get('client_target_port'), str) and data['client_target_port'].isdigit():
                 self.client_target_port.set(data['client_target_port'])
-            if isinstance(data.get('client_join_code'), str):
-                self.client_join_code.set(data['client_join_code'])
         except (OSError, ValueError):
             pass
         finally:
@@ -546,18 +637,22 @@ class Launcher:
                 'double_enemy_hp': bool(self.double_enemy_hp.get()),
                 'restore_host_coop': bool(self.restore_host_coop.get()),
                 'coop_load_mode': self.coop_load_mode.get(),
-                'remote_port': self.remote_port.get().strip(),
-                'join_code': self.join_code.get().strip(),
-                'public_endpoint': self.public_endpoint.get().strip(),
-                'client_target_host': self.client_target_host.get().strip(),
-                'client_target_port': self.client_target_port.get().strip(),
-                'client_join_code': self.client_join_code.get().strip(),
+                'remote_port': self.remote_port.get().strip() if self.remote_port.get().strip().isdigit() else '18773',
+                'use_frp': bool(self.use_frp.get()),
+                'public_endpoint': self._public_pref(),
+                'client_target_port': self.client_target_port.get().strip() if self.client_target_port.get().strip().isdigit() else '18773',
             }
             tmp = path.with_suffix('.json.pending')
             tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding='utf-8')
             tmp.replace(path)
         except OSError:
             pass
+
+    def _public_pref(self):
+        try:
+            return frp_tunnel.public_address(self.public_endpoint.get())
+        except ValueError:
+            return ''
 
     def show_gate(self):
         try:
@@ -722,7 +817,7 @@ class Launcher:
                 self.client_pid.set('')
                 self._maybe_unlock_after_fresh_pids()
                 warn = '' if found.get('host_sandboxed') else '（提示：该窗口非启动器按钮开启，未启用独立存档重定向）'
-                self.status.set('已检测到主机窗口（PID %s）%s；复制邀请码发给朋友并点击“启动联机”。' % (found['host_pid'], warn))
+                self.status.set('已检测到主机窗口（PID %s）%s；进入地图后点“启动联机”，然后复制邀请码。' % (found['host_pid'], warn))
             else:
                 self.client_pid.set(str(found['client_pid']))
                 self._maybe_unlock_after_fresh_pids()
@@ -825,11 +920,9 @@ class Launcher:
         model.gate(processes())
         # Auto-unpack if user pasted full BR1:... token directly into host or code box:
         for candidate_field in (self.client_target_host.get().strip(), self.client_join_code.get().strip()):
-            if candidate_field.upper().startswith('BR1:') or candidate_field.lower().startswith('br1://'):
+            if candidate_field.upper().startswith(('BR1:', 'BR2:')) or candidate_field.lower().startswith('br1://'):
                 parsed = invite_code.parse_invite(candidate_field)
-                self.client_target_host.set(parsed['host'])
-                self.client_target_port.set(str(parsed['port']))
-                self.client_join_code.set(parsed['join_code'])
+                self._fill_invite(parsed)
                 break
         if not self.client_pid.get().strip():
             if not self.detect():
@@ -841,14 +934,17 @@ class Launcher:
         paths = model.new_remote_client_folder(root=ROOT)
         command = model.build_remote_client_command(
             sys.executable, client_pid, host_text, int(port_text), code_text,
-            paths['stop_file'], paths['output'], root=ROOT)
+            paths['stop_file'], paths['output'], root=ROOT, tls_pin=self.client_pin)
         self.remote_client_paths = paths
         self.active_run_kind = 'remote_client'
         self.log = paths['log'].open('xb')
+        env = {**os.environ, 'PYTHONIOENCODING': 'utf-8'}
+        if self.client_pin:
+            env['BR_COOP_ROOM_CODE'] = code_text
         self.child = subprocess.Popen(
             [str(part) for part in command], cwd=ROOT,
             stdin=subprocess.DEVNULL, stdout=self.log, stderr=subprocess.STDOUT,
-            env={**os.environ, 'PYTHONIOENCODING': 'utf-8'},
+            env=env,
             creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0,
         )
         self.status.set('正在连接房主 %s:%s…请保持游戏处于实际地图画面。' % (host_text, port_text))
@@ -858,7 +954,7 @@ class Launcher:
         self.shared_button.configure(state='disabled')
 
     def start(self, follow=False):
-        if self.child is not None:
+        if self.child is not None or self.checking_tunnel:
             return
         if not follow:
             self.stopping = False
@@ -884,7 +980,17 @@ class Launcher:
                 rows = processes()
             host = int(self.host_pid.get())
             client = 0 if remote_mode else int(self.client_pid.get())
-            remote = {'listen': '0.0.0.0', 'port': int(self.remote_port.get()),
+            frp = remote_mode and self.use_frp.get()
+            if frp:
+                frp_tunnel.public_address(self.public_endpoint.get())
+                try:
+                    from cryptography import x509  # noqa: F401
+                except ImportError as exc:
+                    raise ValueError('FRP 房主缺少依赖。请在游戏目录执行 python -m pip install -r requirements-friend.txt 后重开启动器。') from exc
+                self.room_pin = None
+                self.join_code.set(secrets.token_urlsafe(24))
+            remote = {'listen': frp_tunnel.LISTEN if frp else '0.0.0.0',
+                      'port': frp_tunnel.local_port(self.remote_port.get()),
                       'join_code': self.join_code.get()} if remote_mode else None
             seconds, targets = 0, 0
             sync_mode = 'coop'
@@ -918,7 +1024,7 @@ class Launcher:
             command = model.build_trial_command(
                 sys.executable, host, client, folder, seconds, targets, flags,
                 persistence=None, remote=remote, sync_mode=sync_mode, auto_shared=True,
-                coop_save=coop_save_cfg, enemy_hp_scale=enemy_hp_scale)
+                coop_save=coop_save_cfg, enemy_hp_scale=enemy_hp_scale, frp=frp)
             self.folder = folder
             self.active_run_kind = 'coordinator'
             from coop.event_log import TrialEventLog
@@ -933,13 +1039,17 @@ class Launcher:
             self.last_status_change = time.monotonic()
             self.heartbeat_stale = False
             self.log = paths['log'].open('xb')
+            env = {**os.environ, 'PYTHONIOENCODING': 'utf-8'}
+            if frp:
+                env['BR_COOP_ROOM_CODE'] = remote['join_code']
             self.child = subprocess.Popen([str(part) for part in command], cwd=ROOT,
                 stdin=subprocess.DEVNULL, stdout=self.log, stderr=subprocess.STDOUT,
-                env={**os.environ, 'PYTHONIOENCODING': 'utf-8'},
+                env=env,
                 creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
             self.shared_requested = False
             self.update_invite_preview()
-            self.status.set('房主正在监听端口 %s；请点击“复制邀请码”发给朋友，朋友在启动器选“我是客机”点“粘贴邀请码→连接房主”。'
+            self.status.set('正在创建 Sakura FRP 房间，监听就绪后即可复制邀请码。' if frp else
+                            '房主正在监听端口 %s；请点击“复制邀请码”发给朋友，朋友在启动器选“我是客机”点“粘贴邀请码→连接房主”。'
                             % remote['port'] if remote_mode else
                             '已启动联机助手；等待两端角色心跳（就绪后自动进入共享战斗）。')
             self.refresh_sandbox_summary()
@@ -1068,6 +1178,8 @@ class Launcher:
             self.log = None
         self.child = None
         self.active_run_kind = None
+        self.room_pin = None
+        self.update_invite_preview()
         if self.launcher_events is not None:
             self.launcher_events.emit('launcher', 'launcher_child_exit', key=True, payload={'exit_code': code})
             self.launcher_events.close()
@@ -1104,6 +1216,22 @@ class Launcher:
         if self.closing:
             self.window.destroy()
 
+    def _read_room_pin(self):
+        if self.room_pin or not self.folder or not self.use_frp.get() or self.net_mode.get() != 'remote_host':
+            return
+        from coop.tunnel_tls import PIN
+        try:
+            ready = json.loads((self.folder / 'frp-ready.json').read_text(encoding='utf-8'))
+            pin = ready['pin']
+            if ready['port'] != frp_tunnel.local_port(self.remote_port.get()) or not PIN.fullmatch(pin):
+                return
+        except (OSError, ValueError, KeyError, TypeError):
+            return
+        self.room_pin = pin
+        self.update_invite_preview()
+        self.copy_invite_button.configure(state='normal')
+        self.status.set('房间已在本机就绪。请复制 BR2 邀请码私发给朋友，保持 Sakura 隧道运行。')
+
     def poll(self):
         self._poll_launches()
         if self.child is not None:
@@ -1115,6 +1243,7 @@ class Launcher:
                 if self.child.poll() is not None:
                     self._finish()
             else:
+                self._read_room_pin()
                 status = model.read_status(self.folder) if self.folder is not None else None
                 try:
                     status_path = self.folder / 'status.json'
@@ -1172,13 +1301,14 @@ def main():
     parser.add_argument('--self-check', action='store_true')
     parser.add_argument('--client-mode', action='store_true', help='Open directly in Remote Client (join friend) mode')
     parser.add_argument('--host-mode', action='store_true', help='Open directly in Remote Host mode')
+    parser.add_argument('--sakura-host', action='store_true', help='Open the TCP tunnel host panel')
     parser.add_argument('--enemy-proof', action='store_true', help='Preset the bundled native enemy-projectile acceptance run; waits for the operator to start')
     args = parser.parse_args()
-    initial_mode = 'remote_client' if args.client_mode else ('remote_host' if args.host_mode else 'local')
+    initial_mode = 'remote_client' if args.client_mode else ('remote_host' if args.host_mode or args.sakura_host else 'local')
     window = tk.Tk()
     if args.self_check:
         window.withdraw()
-    ui = Launcher(window, self_check=args.self_check, initial_mode=initial_mode)
+    ui = Launcher(window, self_check=args.self_check, initial_mode=initial_mode, sakura=args.sakura_host)
     if args.self_check:
         window.update_idletasks()
         if window.state() != 'withdrawn' or ui.child is not None or ui.folder is not None or ui.pending_launches:

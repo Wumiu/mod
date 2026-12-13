@@ -13,6 +13,7 @@ _CODE_CHARS = r'[A-Za-z0-9_=-]'
 _CODE = _CODE_CHARS + '{8,256}'
 _TOKEN_CODE = f'({_CODE})(?!{_CODE_CHARS})'
 _TOKEN_RE = re.compile(r'BR1:([^\s#]+)#' + _TOKEN_CODE)
+_TUNNEL_TOKEN_RE = re.compile(r'BR2:([^\s#]+)#([0-9a-f]{64})\.' + _TOKEN_CODE)
 _COLON_TOKEN_RE = re.compile(r'BR1:(\[[^\]]+\]|[^:\s]+):(\d{1,5}):' + _TOKEN_CODE)
 _URI_TOKEN_RE = re.compile(r'(?i:br1://)([^\s/]+)/' + _TOKEN_CODE)
 
@@ -76,11 +77,29 @@ def format_invite(host_or_endpoint, port, join_code):
     return f'{PREFIX}{format_endpoint(host, resolved_port)}#{code}'
 
 
+def format_tunnel_invite(endpoint, code, pin):
+    """Bind the publicly advertised endpoint to this room's certificate."""
+    from tools.frp_tunnel import public_address
+    if not isinstance(pin, str) or not re.fullmatch('[0-9a-f]{64}', pin):
+        raise ValueError('请先启动联机，等房间就绪后复制邀请码。')
+    if not isinstance(code, str) or not re.fullmatch(_CODE, code):
+        raise ValueError('加入码无效，请重新开房。')
+    return f'BR2:{public_address(endpoint)}#{pin}.{code}'
+
+
 def parse_invite(text, default_port=18773):
     """Extract {'host', 'port', 'join_code'} from an invite string or chat snippet."""
     if not isinstance(text, str) or not text.strip():
         raise ValueError('剪贴板或输入内容为空，未找到邀请码。')
     raw = text.strip()
+    if 'BR2:' in raw:
+        from tools.frp_tunnel import public_address
+        matches = _TUNNEL_TOKEN_RE.findall(raw)
+        if len(matches) != 1 or raw.count('BR2:') != 1:
+            raise ValueError('请仅粘贴一个完整的 BR2 邀请码。')
+        endpoint, pin, code = matches[0]
+        host, port = parse_endpoint(public_address(endpoint))
+        return {'host': host, 'port': port, 'join_code': code, 'tls_pin': pin}
     match = _TOKEN_RE.search(raw)
     if match:
         host, port = parse_endpoint(match.group(1), default_port=default_port)
@@ -97,7 +116,7 @@ def parse_invite(text, default_port=18773):
     if len(parts) == 2:
         host, port = parse_endpoint(parts[0], default_port=default_port)
         code = parts[1].strip()
-        if 8 <= len(code) <= 256:
+        if re.fullmatch(_CODE, code):
             return {'host': host, 'port': port, 'join_code': code}
     raise ValueError('未识别到邀请码（格式示例：BR1:192.168.1.20:18773#加入码）。')
 

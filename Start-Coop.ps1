@@ -1,7 +1,7 @@
 ﻿# Opens manual controls only. No game is started or attached on opening.
 # Double-clicking a .ps1 does not run it under the default Windows policy.
 # Use Start-Coop.vbs (hidden, no terminal) or Start-Coop.cmd instead.
-param([switch]$ClientMode, [switch]$HostMode)
+param([switch]$ClientMode, [switch]$HostMode, [switch]$SakuraMode)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $logDir = Join-Path $root '_dev'
@@ -19,6 +19,7 @@ try {
     $stderrLog = Join-Path $logDir ("launcher-ui-$stamp.stderr.log")
     $launcherArgs = @('-B', $quotedLauncher)
     if ($ClientMode) { $launcherArgs += '--client-mode' }
+    elseif ($SakuraMode) { $launcherArgs += '--sakura-host' }
     elseif ($HostMode) { $launcherArgs += '--host-mode' }
     $process = Start-Process -FilePath $pythonExe -ArgumentList $launcherArgs -WorkingDirectory $root -WindowStyle Hidden -PassThru -RedirectStandardOutput $stdoutLog -RedirectStandardError $stderrLog
     Start-Sleep -Milliseconds 1200

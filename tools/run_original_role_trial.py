@@ -902,6 +902,7 @@ def main():
     parser.add_argument('--remote-client',action='store_true',help='Use an authenticated remote LocalAgent instead of attaching to a local client PID')
     parser.add_argument('--remote-listen',default='0.0.0.0');parser.add_argument('--remote-port',type=int,default=18773)
     parser.add_argument('--remote-join-code')
+    parser.add_argument('--frp-tls',action='store_true',help='Use the local Sakura TCP forwarding target and per-room TLS')
     parser.add_argument('--remote-reconnect-seconds',type=float,default=30.0,help='Seconds to accept a resumed remote worker after a transient socket drop')
     parser.add_argument('--seconds',type=int,default=0,help='Per-map seconds; 0 is unlimited');parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--prepare-only',action='store_true');parser.add_argument('--rediscover',action='store_true');parser.add_argument('--attack-replay',action='store_true')
@@ -934,6 +935,10 @@ def main():
     parser.add_argument('--original-save-slot',choices=('1','2','3','4'),default='1')
     parser.add_argument('--host-runheader',type=lambda s:int(s,0));parser.add_argument('--client-runheader',type=lambda s:int(s,0));args=parser.parse_args()
     if bool(args.state_root)!=bool(args.original_save):parser.error('state-root and original-save must be supplied together')
+    if args.frp_tls:
+        if not args.remote_client or args.remote_listen!='127.0.0.1':
+            parser.error('FRP requires a loopback remote host')
+        args.remote_join_code=os.environ.pop('BR_COOP_ROOM_CODE',None)
     if args.remote_client:
         if args.client_pid:parser.error('remote-client and client-pid are mutually exclusive')
         if not args.remote_join_code or not 8<=len(args.remote_join_code)<=256:parser.error('remote-client requires an 8..256 character join code')
@@ -1015,10 +1020,16 @@ def main():
     try:
         if args.remote_client:
             from coop.remote_agent import RemoteAgentHost
+            context=None
+            if args.frp_tls:
+                from coop.tunnel_tls import new_room
+                context,pin=new_room()
             remote=RemoteAgentHost(args.remote_listen,args.remote_port,args.remote_join_code,trial,
                 {'exe':EXE_SHA256,'dat':DAT_SHA256},
                 on_message=lambda message,data:receive('client',message,data),
-                on_detached=lambda *details:detached('client',*details))
+                on_detached=lambda *details:detached('client',*details),tls_context=context)
+            if args.frp_tls:
+                write_json(folder/'frp-ready.json',{'pin':pin,'port':args.remote_port})
             remote.accept(cancel_check=remote_wait_cancelled, tolerate_invalid=True)
             remote_options=remote_trial_options(args)
             remote_options['role_restore_plan']=coop_restore_plans.get('client') or remote_restoration_plan(args,trial)
